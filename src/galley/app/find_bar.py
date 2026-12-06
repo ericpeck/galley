@@ -47,7 +47,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QPushButton,
     QSizePolicy,
@@ -65,6 +64,7 @@ from galley.app.limits import (
     XML_BUSY_BYTES,
     YAML_BUSY_BYTES,
 )
+from galley.app.plain_label import PlainLabel
 from galley.app.regex_session import RegexSession
 from galley.app.shortcuts import TOGGLE_REGEX, TOGGLE_WHOLE_WORD
 from galley.app.style import find_toggle_style, muted_text_style
@@ -363,7 +363,7 @@ class FindBar(QWidget):
             shortcut.activated.connect(button.toggle)
             self.toggle_shortcuts.append(shortcut)
 
-        self.count_label = QLabel("")
+        self.count_label = PlainLabel("")
         self.count_label.setObjectName(f"{name}FindCount")
         self.count_label.setAccessibleDescription("Match count")
 

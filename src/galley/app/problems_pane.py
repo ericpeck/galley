@@ -11,12 +11,12 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
+from galley.app.plain_label import PlainLabel
 from galley.app.problem_text import DisplayProblem, place_text, shown_count_text
 from galley.app.results_panel import (
     ROW_MARGINS,
@@ -156,21 +156,18 @@ class _ProblemRow(ResultRow):
         super().__init__(problem.accessible, parent)
         self.setObjectName("problemRow")
 
-        marker = QLabel(_ERROR_ICON)
+        marker = PlainLabel(_ERROR_ICON)
         marker.setObjectName("problemMarker")
         marker.setAccessibleName("Error")
         marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
         marker.setFixedSize(18, 18)
         self._marker = marker
 
-        line = QLabel(f"Error · {place_text(problem.lineno, problem.colno)}")
-        # Plain text: Qt would read "<div> opened…" as markup and drop <div>.
-        line.setTextFormat(Qt.TextFormat.PlainText)
+        line = PlainLabel(f"Error · {place_text(problem.lineno, problem.colno)}")
         line.setStyleSheet("font-weight: 700;")
         self._line = line
 
-        message = QLabel(problem.full_message())
-        message.setTextFormat(Qt.TextFormat.PlainText)
+        message = PlainLabel(problem.full_message())
         message.setWordWrap(True)
         message.setStyleSheet(muted_text_style())
         self._message = message
@@ -213,7 +210,7 @@ class _NoteRow(ResultRow):
     def __init__(self, text: str, parent: QWidget | None = None) -> None:
         super().__init__(text, parent)
         self.setObjectName("problemNote")
-        label = QLabel(text)
+        label = PlainLabel(text)
         label.setWordWrap(True)
         label.setStyleSheet(muted_text_style())
         self._label = label

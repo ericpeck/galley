@@ -4,12 +4,13 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QMouseEvent, QPalette, QResizeEvent
 from PySide6.QtWidgets import (
     QBoxLayout,
-    QLabel,
     QSplitter,
     QSplitterHandle,
     QToolButton,
     QWidget,
 )
+
+from galley.app.plain_label import PlainLabel
 
 RAIL_WIDTH = 32
 RESET_NAME = "Reset split"
@@ -25,7 +26,7 @@ class SplitterRail(QSplitterHandle):
         self.reset_button = _rail_button("↔", RESET_NAME, "resetSplitButton")
         self.reset_button.setEnabled(False)
         self.reset_button.clicked.connect(self._reset_even)
-        self.ratio_label = QLabel("50\n50")
+        self.ratio_label = PlainLabel("50\n50")
         self.ratio_label.setObjectName("splitRatio")
         self.ratio_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.ratio_label.setAccessibleName("50 / 50")

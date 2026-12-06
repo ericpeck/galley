@@ -42,7 +42,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QHBoxLayout,
-    QLabel,
     QListView,
     QPushButton,
     QStackedWidget,
@@ -53,6 +52,7 @@ from PySide6.QtWidgets import (
 )
 
 from galley.app.editor import CHANGE_GLYPHS
+from galley.app.plain_label import PlainLabel
 from galley.app.results_panel import (
     ROW_MARGINS,
     keyboard_focus_after,
@@ -804,16 +804,16 @@ class ChangesPane(QWidget):
         self._list.activated.connect(self.activated.emit)
         self._list.escape_pressed.connect(self.escape_pressed.emit)
 
-        self._glyph = QLabel(_CHECK_GLYPH)
+        self._glyph = PlainLabel(_CHECK_GLYPH)
         self._glyph.setObjectName("changesMessageGlyph")
         self._glyph.setAccessibleName("")
-        self._message = QLabel()
+        self._message = PlainLabel()
         self._message.setObjectName("changesMessage")
         self._message.setWordWrap(True)
         # Under "No differences." only: muted, no glyph. The message's
         # spoken name carries both sentences, so the note has none of its
         # own, like the ✓.
-        self._note = QLabel(KEY_ORDER_IGNORED)
+        self._note = PlainLabel(KEY_ORDER_IGNORED)
         self._note.setObjectName("changesMessageNote")
         self._note.setAccessibleName("")
         self._note.setStyleSheet(muted_text_style())
