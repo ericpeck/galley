@@ -884,7 +884,9 @@ def _align(
     ]
     for tag, start, stop, other_start, other_stop in blocks:
         if tag == "equal":
-            pairs.extend(zip(range(start, stop), range(other_start, other_stop)))
+            pairs.extend(
+                zip(range(start, stop), range(other_start, other_stop), strict=True)
+            )
             continue
         shared = min(stop - start, other_stop - other_start)
         pairs.extend((start + step, other_start + step) for step in range(shared))
@@ -1143,7 +1145,7 @@ class _Hasher:
                     keys.append(
                         digest if digest is not None else self.text(_segment(name))
                     )
-                digest = hash((_OBJECT_TAG, frozenset(zip(keys, hashes))))
+                digest = hash((_OBJECT_TAG, frozenset(zip(keys, hashes, strict=True))))
             else:
                 digest = hash((_ARRAY_TAG, tuple(hashes)))
             memo[node_id] = digest

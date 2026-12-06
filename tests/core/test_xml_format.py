@@ -97,9 +97,9 @@ def test_format_raises_a_clear_error_on_an_older_expat(
 ) -> None:
     monkeypatch.setattr(xml_format, "_expat_checked", False)
     monkeypatch.setattr(expat, "version_info", (2, 5, 0))
-    with pytest.raises(ExpatTooOldError, match="needs expat 2.6.0 or newer"):
+    with pytest.raises(ExpatTooOldError, match=r"needs expat 2\.6\.0 or newer"):
         format_xml("<a/>")
-    with pytest.raises(ExpatTooOldError, match="has expat 2.5.0"):
+    with pytest.raises(ExpatTooOldError, match=r"has expat 2\.5\.0"):
         validate_xml("<a/>")
 
 
