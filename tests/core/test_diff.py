@@ -935,7 +935,7 @@ def test_yaml_past_max_depth_is_an_input_error() -> None:
 def test_diff_past_max_depth_is_an_input_error_not_a_recursion_error() -> None:
     deep = Doc(_nested(MAX_DEPTH + 5), "json")
     with pytest.raises(InputError) as caught:
-        diff(deep, Doc(_nested(MAX_DEPTH + 5), "json")).changes
+        diff(deep, Doc(_nested(MAX_DEPTH + 5), "json"))
     assert caught.value.kind == "too_deep"
     assert caught.value.details == {"depth": MAX_DEPTH + 1}
 
@@ -945,7 +945,7 @@ def test_moved_hash_past_max_depth_is_an_input_error() -> None:
     left = Doc({"a": {"x": deep}, "b": {}}, "json")
     right = Doc({"a": {}, "b": {"x": deep}}, "json")
     with pytest.raises(InputError) as caught:
-        diff(left, right).changes
+        diff(left, right)
     assert caught.value.kind == "too_deep"
 
 

@@ -150,6 +150,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from io import StringIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -2424,7 +2425,7 @@ def interpolate_cutoff(
                 target_s, series, relation="below", size_mb=series[0][0]
             )
         return _unavailable_cutoff(target_s)
-    for (size_0, time_0), (size_1, time_1) in zip(series, series[1:]):
+    for (size_0, time_0), (size_1, time_1) in pairwise(series):
         low, high = sorted((time_0, time_1))
         if low <= target_s <= high and time_0 != time_1:
             return _cutoff_point(

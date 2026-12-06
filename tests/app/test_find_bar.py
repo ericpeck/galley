@@ -436,7 +436,7 @@ def test_keys_only_skips_values_with_the_same_text_in_json(qtbot) -> None:
     bar.keys_only.click()
     assert bar.match_count() == 3
     text = output.toPlainText()
-    for start, end in output.find_matches():
+    for _start, end in output.find_matches():
         assert text[end] == '"' and text[end + 1] == ":"
     assert bar.count_label_text() == "1 of 3"
     lines = [_line(output, start) for start, _end in output.find_matches()]

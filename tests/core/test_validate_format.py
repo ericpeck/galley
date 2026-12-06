@@ -12,7 +12,7 @@ from pathlib import Path
 from queue import SimpleQueue
 
 import pytest
-from tests.core.test_format_identity import _corpus, engine  # noqa: F401
+from tests.core.test_format_identity import _corpus
 
 import galley.core.format as format_module
 from galley.core.errors import MAX_DEPTH, InputError, JSONDuplicateKeyError
@@ -135,7 +135,7 @@ def _xml_documents() -> dict[str, str]:
 
 def test_validate_reports_what_format_reports_across_the_corpus(
     tmp_path: Path,
-    engine: str,  # noqa: F811
+    engine: str,
 ) -> None:
     documents = _corpus(tmp_path)
     for index, text in enumerate((*_INVALID_JSON, *_INVALID_YAML)):
@@ -156,7 +156,7 @@ def test_validate_reports_what_format_reports_across_the_corpus(
 
 def test_validate_raises_what_format_raises_across_the_corpus(
     tmp_path: Path,
-    engine: str,  # noqa: F811
+    engine: str,
 ) -> None:
     """The core call too, bytes documents and invalid UTF-8 included."""
     documents: dict[str, str | bytes] = dict(_corpus(tmp_path))

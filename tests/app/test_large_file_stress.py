@@ -30,6 +30,7 @@ both off. The long-line guard in ``editor.py`` keeps the two close; the
 hard budget for that keystroke lives in ``test_long_line_guard.py``.
 """
 
+import functools
 import gc
 import importlib
 import importlib.util
@@ -135,81 +136,87 @@ def test_generated_fixture_is_deterministic_json() -> None:
         _DOCUMENTS[label] = first
 
 
+def _time_editor_operations(
+    qtbot, label: str, samples: dict[str, dict[str, float]]
+) -> None:
+    text = _document(label)
+    formatted, parse_s, format_s = _time_format_json(text)
+    _record(samples, "parse", label, parse_s)
+    _record(samples, "format", label, format_s)
+    assert _NEEDLE in formatted
+    assert json.loads(formatted)["tail"]["marker"] == _NEEDLE
+
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.resize(800, 600)
+    editor.show()
+    qtbot.waitExposed(editor)
+    editor.set_syntax_colors_enabled(False)
+    editor.set_syntax_mode("JSON")
+    editor.setPlainText(text)
+    qtbot.waitUntil(lambda: editor.blockCount() > 2)
+
+    syntax_started = time.perf_counter()
+    editor.set_syntax_colors_enabled(True)
+    try:
+        if not _first_block_is_colored(editor):
+            # Enabling colors recolors on the next event-loop pass.
+            qtbot.waitUntil(
+                lambda: _first_block_is_colored(editor),
+                timeout=_SYNTAX_HANG_MS,
+            )
+    finally:
+        _record(
+            samples,
+            "syntax",
+            label,
+            time.perf_counter() - syntax_started,
+        )
+    assert _first_block_is_colored(editor)
+
+    # Search before collapse. Find can skip lines that are not visible.
+    found_block = -1
+
+    def search() -> None:
+        nonlocal found_block
+        cursor = editor.textCursor()
+        cursor.setPosition(0)
+        editor.setTextCursor(cursor)
+        assert editor.find(_NEEDLE)
+        found_block = editor.textCursor().blockNumber()
+
+    _record(samples, "search", label, _elapsed(search))
+    assert found_block >= editor.blockCount() * 9 // 10
+
+    editor.set_folding_enabled(True)
+    hidden = 0
+
+    def collapse() -> None:
+        nonlocal hidden
+        hidden = _collapse_all(editor)
+
+    _record(samples, "collapse", label, _elapsed(collapse))
+    assert hidden > editor.blockCount() // 2
+    assert _NEEDLE in editor.toPlainText()
+
+    def mark() -> None:
+        count = editor.blockCount()
+        editor.set_line_markers(
+            CHANGE_MARKERS,
+            dict.fromkeys(range(1, count + 1), _CHANGE_MARKER),
+        )
+
+    _record(samples, "compare-markers", label, _elapsed(mark))
+    assert len(editor.line_markers(CHANGE_MARKERS)) == editor.blockCount()
+
+
 def test_large_documents_are_timed(qtbot) -> None:
     """Log parse, format, collapse, search, syntax, and compare-marker times."""
     samples: dict[str, dict[str, float]] = {}
     compare_note = "large-file compare: no public API"
     try:
         for label in _BYTES:
-            text = _document(label)
-            formatted, parse_s, format_s = _time_format_json(text)
-            _record(samples, "parse", label, parse_s)
-            _record(samples, "format", label, format_s)
-            assert _NEEDLE in formatted
-            assert json.loads(formatted)["tail"]["marker"] == _NEEDLE
-
-            editor = CodeEditor()
-            qtbot.addWidget(editor)
-            editor.resize(800, 600)
-            editor.show()
-            qtbot.waitExposed(editor)
-            editor.set_syntax_colors_enabled(False)
-            editor.set_syntax_mode("JSON")
-            editor.setPlainText(text)
-            qtbot.waitUntil(lambda: editor.blockCount() > 2)
-
-            syntax_started = time.perf_counter()
-            editor.set_syntax_colors_enabled(True)
-            try:
-                if not _first_block_is_colored(editor):
-                    # Enabling colors recolors on the next event-loop pass.
-                    qtbot.waitUntil(
-                        lambda: _first_block_is_colored(editor),
-                        timeout=_SYNTAX_HANG_MS,
-                    )
-            finally:
-                _record(
-                    samples,
-                    "syntax",
-                    label,
-                    time.perf_counter() - syntax_started,
-                )
-            assert _first_block_is_colored(editor)
-
-            # Search before collapse. Find can skip lines that are not visible.
-            found_block = -1
-
-            def search() -> None:
-                nonlocal found_block
-                cursor = editor.textCursor()
-                cursor.setPosition(0)
-                editor.setTextCursor(cursor)
-                assert editor.find(_NEEDLE)
-                found_block = editor.textCursor().blockNumber()
-
-            _record(samples, "search", label, _elapsed(search))
-            assert found_block >= editor.blockCount() * 9 // 10
-
-            editor.set_folding_enabled(True)
-            hidden = 0
-
-            def collapse() -> None:
-                nonlocal hidden
-                hidden = _collapse_all(editor)
-
-            _record(samples, "collapse", label, _elapsed(collapse))
-            assert hidden > editor.blockCount() // 2
-            assert _NEEDLE in editor.toPlainText()
-
-            def mark() -> None:
-                count = editor.blockCount()
-                editor.set_line_markers(
-                    CHANGE_MARKERS,
-                    dict.fromkeys(range(1, count + 1), _CHANGE_MARKER),
-                )
-
-            _record(samples, "compare-markers", label, _elapsed(mark))
-            assert len(editor.line_markers(CHANGE_MARKERS)) == editor.blockCount()
+            _time_editor_operations(qtbot, label, samples)
 
         engine = _public_diff()
         if engine is not None:
@@ -222,9 +229,46 @@ def test_large_documents_are_timed(qtbot) -> None:
                 # Only the diff is timed; both documents are loaded first.
                 left = load_document(text, "json")
                 right = load_document(json.dumps(edited), "json")
-                _record(samples, "compare", label, _elapsed(lambda: diff(left, right)))
+                _record(
+                    samples,
+                    "compare",
+                    label,
+                    _elapsed(functools.partial(diff, left, right)),
+                )
     finally:
         _print_timings(samples, compare_note)
+
+
+def _time_one_line_state(
+    qtbot, qapp, text: str, wanted: bool, samples: dict[str, dict[str, float]]
+) -> None:
+    state = "wanted" if wanted else "off"
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.resize(800, 600)
+    editor.show()
+    qtbot.waitExposed(editor)
+    editor.set_syntax_mode("JSON")
+    editor.set_whitespace_wanted(wanted)
+    editor.set_syntax_colors_wanted(wanted)
+
+    def set_text() -> None:
+        editor.setPlainText(text)
+        qapp.processEvents()
+
+    _record(samples, f"setText ({state})", _ONE_LINE_LABEL, _elapsed(set_text))
+    assert editor.blockCount() == 1
+    assert editor.display_limited() == wanted
+    cursor = editor.textCursor()
+    cursor.setPosition(len(text) // 2)
+    editor.setTextCursor(cursor)
+
+    def keystroke() -> None:
+        editor.insertPlainText(" ")
+        qapp.processEvents()
+
+    best = min(_elapsed(keystroke) for _ in range(3))
+    _record(samples, f"keystroke ({state})", _ONE_LINE_LABEL, best)
 
 
 def test_one_line_document_is_timed(qtbot, qapp) -> None:
@@ -235,33 +279,7 @@ def test_one_line_document_is_timed(qtbot, qapp) -> None:
     samples: dict[str, dict[str, float]] = {}
     try:
         for wanted in (True, False):
-            state = "wanted" if wanted else "off"
-            editor = CodeEditor()
-            qtbot.addWidget(editor)
-            editor.resize(800, 600)
-            editor.show()
-            qtbot.waitExposed(editor)
-            editor.set_syntax_mode("JSON")
-            editor.set_whitespace_wanted(wanted)
-            editor.set_syntax_colors_wanted(wanted)
-
-            def set_text() -> None:
-                editor.setPlainText(text)
-                qapp.processEvents()
-
-            _record(samples, f"setText ({state})", _ONE_LINE_LABEL, _elapsed(set_text))
-            assert editor.blockCount() == 1
-            assert editor.display_limited() == wanted
-            cursor = editor.textCursor()
-            cursor.setPosition(len(text) // 2)
-            editor.setTextCursor(cursor)
-
-            def keystroke() -> None:
-                editor.insertPlainText(" ")
-                qapp.processEvents()
-
-            best = min(_elapsed(keystroke) for _ in range(3))
-            _record(samples, f"keystroke ({state})", _ONE_LINE_LABEL, best)
+            _time_one_line_state(qtbot, qapp, text, wanted, samples)
     finally:
         _print_one_line_timings(samples)
 
