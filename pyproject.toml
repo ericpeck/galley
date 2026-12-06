@@ -36,7 +36,7 @@ src = ["src", "tests"]
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "S102", "S307", "TID251"]
+select = ["E", "F", "I", "UP", "B", "S102", "S307", "TID251", "RUF043", "RUF100"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "PySide6".msg = "Import Qt only from galley.app. galley.core must stay free of Qt."
