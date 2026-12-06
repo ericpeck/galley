@@ -1187,6 +1187,7 @@ class MainWindow(QMainWindow):
         box.setObjectName("sizeWarning")
         box.setWindowTitle("Galley")
         box.setIcon(QMessageBox.Icon.NoIcon)
+        box.setTextFormat(Qt.TextFormat.PlainText)
         box.setWindowModality(Qt.WindowModality.WindowModal)
         if minify:
             box.setText(MINIFY_SIZE_QUESTION.format(size=si_size(size)))

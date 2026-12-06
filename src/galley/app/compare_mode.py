@@ -33,7 +33,6 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QDropEvent, QKeyEvent, QPalette, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
-    QLabel,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -63,6 +62,7 @@ from galley.app.open_file import FileReader
 from galley.app.open_text import open_error_text, opened_first_text, opened_text
 from galley.app.pane import PaneWidget, style_empty_heading
 from galley.app.parse_session import CompareFailure, ParseSession
+from galley.app.plain_label import PlainLabel
 from galley.app.problem_text import DisplayProblem, announcement_text
 from galley.app.problems_pane import ProblemsPane
 from galley.app.problems_settings import STATE_OPEN
@@ -607,6 +607,7 @@ class CompareMode(QObject):
         box.setObjectName("compareSizeWarning")
         box.setWindowTitle("Galley")
         box.setIcon(QMessageBox.Icon.NoIcon)
+        box.setTextFormat(Qt.TextFormat.PlainText)
         box.setWindowModality(Qt.WindowModality.WindowModal)
         box.setText(SIZE_WARNING_TEXT)
         box.setInformativeText(SIZE_WARNING_DETAIL)
@@ -1171,7 +1172,7 @@ class CompareMode(QObject):
         overlay = QWidget()
         overlay.setObjectName("emptyRight")
         overlay.setStyleSheet("background: transparent;")
-        heading = QLabel(RIGHT_PLACEHOLDER)
+        heading = PlainLabel(RIGHT_PLACEHOLDER)
         heading.setObjectName("rightEmptyTitle")
         heading.setWordWrap(True)
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
