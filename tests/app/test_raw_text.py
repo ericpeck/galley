@@ -142,22 +142,80 @@ def test_open_keeps_the_file_text_for_save(qtbot, tmp_path: Path) -> None:
     qtbot.waitUntil(lambda: window._loading_path is None, timeout=_WAIT_MS)
 
 
-# Reads of toPlainText() that only count, test for blank, or compare like
-# with like, keyed on the function that makes them. Everything else in
-# main_window.py reads through raw_text. Compare (compare_mode.py) is outside
-# this guard; ui-spec §13 lists what it treats alike.
-_PLAIN_TEXT_READS = {
-    "_open_size_warning._choose",  # blank check
-    "_start_format",  # _output_before_format
-    "_restore_output",  # _output_before_format
-    "_sync_format_button",  # blank check
-    "_validate_reason",  # blank check
-    "_sync_input_state",  # footer counts
-    "_sync_output_state",  # footer counts
+def test_rescan_folds_keeps_folds_with_line_separator(qapp) -> None:
+    """U+2028 in a string is not a Qt block break, so folds stay aligned."""
+    del qapp
+    editor = CodeEditor()
+    editor.set_folding_enabled(True)
+    editor.set_syntax_mode("JSON")
+    editor.setPlainText(
+        '{\n  "note": "one\u2028two",\n  "nested": {\n    "a": 1\n  }\n}\n'
+    )
+    editor.rescan_folds()
+    assert [(r.start_line, r.end_line) for r in editor.fold_ranges()] == [
+        (0, 5),
+        (2, 4),
+    ]
+
+
+def test_restore_output_keeps_no_break_space_and_line_separator(
+    qtbot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Snapshot and restore around Format keep U+00A0 and U+2028 intact."""
+    window = _show(qtbot)
+    monkeypatch.setattr(window._session, "submit", lambda *_args, **_kwargs: None)
+    output = _editor(window, "outputEditor")
+    source = _editor(window, "inputEditor")
+    output.setPlainText(_MIXED)
+    source.setPlainText('{"a": 1}')
+
+    window._start_format('{"a": 1}')
+    output.setPlainText("replaced while running")
+    window._restore_output()
+    window._finish_format("Canceled.")
+
+    assert output.raw_text() == _MIXED
+
+
+def test_output_find_bar_does_not_fold_no_break_space_into_space(qtbot) -> None:
+    """Output's Find bar searches raw text so U+00A0 is distinct from space."""
+    window = _show(qtbot)
+    output = _editor(window, "outputEditor")
+    output.setPlainText('{"name": "Pat\u00a0Example"}')
+    bar = window._output_pane.find_bar
+    bar.open()
+
+    bar.field.setText(" ")
+    assert bar.match_count() == 1  # only the space after ":"
+
+    bar.field.setText("\u00a0")
+    assert bar.match_count() == 1
+
+
+# Reads of toPlainText() in src/galley/app/ that only count, test for blank,
+# or belong to Compare (tracked in #240, ui-spec §13). Everything else reads
+# through CodeEditor.raw_text() / galley.app.editor.raw_text().
+_PLAIN_TEXT_READS: dict[str, set[str]] = {
+    "main_window.py": {
+        "_open_size_warning._choose",  # blank check
+        "_sync_format_button",  # blank check
+        "_validate_reason",  # blank check
+        "_sync_input_state",  # footer counts
+        "_sync_output_state",  # footer counts
+    },
+    # Tracked in #240 (ui-spec §13: known v1 limitation for Compare).
+    "compare_mode.py": {
+        "run",
+        "format",
+        "_apply_formatted",
+        "_sync_right_footer",
+    },
 }
 
+_APP_DIR = Path(main_window_module.__file__).resolve().parent
 
-def _plain_text_reads(tree: ast.AST) -> list[tuple[str, int]]:
+
+def _attr_calls(tree: ast.AST, attr: str) -> list[tuple[str, int]]:
     found: list[tuple[str, int]] = []
 
     def visit(node: ast.AST, names: tuple[str, ...]) -> None:
@@ -168,7 +226,7 @@ def _plain_text_reads(tree: ast.AST) -> list[tuple[str, int]]:
             if (
                 isinstance(child, ast.Call)
                 and isinstance(child.func, ast.Attribute)
-                and child.func.attr == "toPlainText"
+                and child.func.attr == attr
             ):
                 found.append((".".join(names), child.lineno))
             visit(child, names)
@@ -177,9 +235,38 @@ def _plain_text_reads(tree: ast.AST) -> list[tuple[str, int]]:
     return found
 
 
-def test_main_window_reads_plain_text_only_where_allowed() -> None:
-    source = Path(main_window_module.__file__).read_text(encoding="utf-8")
-    reads = _plain_text_reads(ast.parse(source))
-    assert reads, "the guard found no toPlainText() calls at all"
-    outside = [(name, line) for name, line in reads if name not in _PLAIN_TEXT_READS]
-    assert outside == []
+def test_app_reads_plain_text_only_where_allowed() -> None:
+    outside: list[str] = []
+    total = 0
+    for path in sorted(_APP_DIR.rglob("*.py")):
+        rel = path.relative_to(_APP_DIR).as_posix()
+        allowed = _PLAIN_TEXT_READS.get(rel, set())
+        reads = _attr_calls(ast.parse(path.read_text(encoding="utf-8")), "toPlainText")
+        total += len(reads)
+        for name, line in reads:
+            if name not in allowed:
+                outside.append(f"{rel}:{line} ({name})")
+    assert total > 0, "the guard found no toPlainText() calls at all"
+    assert outside == [], (
+        "Unexpected toPlainText() call(s) in src/galley/app/; "
+        "use CodeEditor.raw_text() or galley.app.editor.raw_text() instead: "
+        + ", ".join(outside)
+    )
+
+
+def test_only_editor_calls_to_raw_text() -> None:
+    outside: list[str] = []
+    seen = 0
+    for path in sorted(_APP_DIR.rglob("*.py")):
+        rel = path.relative_to(_APP_DIR).as_posix()
+        reads = _attr_calls(ast.parse(path.read_text(encoding="utf-8")), "toRawText")
+        seen += len(reads)
+        for name, line in reads:
+            if rel != "editor.py":
+                outside.append(f"{rel}:{line} ({name})")
+    assert outside == [], (
+        "Unexpected toRawText() call(s) outside editor.py; "
+        "use CodeEditor.raw_text() or galley.app.editor.raw_text() instead: "
+        + ", ".join(outside)
+    )
+    assert seen > 0, "the guard found no toRawText() calls in editor.py"
