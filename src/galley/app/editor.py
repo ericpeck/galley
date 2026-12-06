@@ -946,7 +946,7 @@ class CodeEditor(QPlainTextEdit):
         if mode in ("XML", "HTML"):
             self._replace_folds([])
             return
-        text = self.toPlainText()
+        text = self.raw_text()
         self.set_fold_ranges(fold_ranges(text, mode), line_count(text))
 
     def fold_line(self, lineno: int, *, nested: bool = False) -> FoldRange | None:
