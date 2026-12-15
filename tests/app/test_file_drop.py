@@ -22,7 +22,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QStatusBar, QWidget
 
 from galley.app.editor import CodeEditor
-from galley.app.file_drop import dropped_files, dropped_paths
+from galley.app.file_drop import dropped_paths
 from galley.app.main import create_main_window
 from galley.app.pane import PaneRole, PaneWidget
 from galley.app.theme import composite, contrast_ratio
@@ -30,7 +30,7 @@ from galley.app.theme import composite, contrast_ratio
 _SAMPLE = '{"a":1,"b":[true,null]}'
 
 
-def test_dropped_files_keeps_local_files_in_order(tmp_path) -> None:
+def test_dropped_paths_keeps_local_paths_in_order(tmp_path) -> None:
     first = tmp_path / "first.json"
     folder = tmp_path / "configs"
     folder.mkdir()
@@ -45,13 +45,10 @@ def test_dropped_files_keeps_local_files_in_order(tmp_path) -> None:
         ]
     )
     assert dropped_paths(mime) == [first, folder, second]
-    assert dropped_files(mime) == [first, second]
     assert dropped_paths(None) == []
-    assert dropped_files(None) == []
     text = QMimeData()
     text.setText("plain text")
     assert dropped_paths(text) == []
-    assert dropped_files(text) == []
 
 
 def test_file_dropped_on_input_opens_through_open_path(
@@ -156,9 +153,10 @@ def test_several_files_open_the_first_and_say_so(qtbot, tmp_path, monkeypatch) -
 
 
 @pytest.mark.parametrize("where", ["input", "output", "toolbar"])
-def test_dropped_folder_is_refused_without_an_outline(
+def test_dropped_folder_is_taken_and_open_says_it_is_a_folder(
     qtbot, tmp_path, monkeypatch, where
 ) -> None:
+    """A drag is judged from its URL (#225); the read names the folder."""
     folder = tmp_path / "configs"
     folder.mkdir()
     window = _show(qtbot)
@@ -169,15 +167,18 @@ def test_dropped_folder_is_refused_without_an_outline(
     # Finder and Explorer also put the path in as text. It must not be typed in.
     mime.setText(str(folder))
 
-    assert not _drag(target, "enter", mime).isAccepted()
-    assert not pane.drop_highlighted()
-    assert opened == []
-    assert window._loading_path is None
+    assert _drag(target, "enter", mime).isAccepted()
+    assert pane.drop_highlighted()
+    assert _drag(target, "drop", mime).isAccepted()
+
+    assert opened == [(folder, 1)]
+    qtbot.waitUntil(lambda: window._loading_path is None)
+    assert _status(window).text() == "configs is a folder. Choose a file to open."
     assert _input(window).toPlainText() == ""
     assert _output(window).toPlainText() == ""
 
 
-def test_folder_dropped_with_a_file_opens_the_file(
+def test_folder_dropped_with_a_file_opens_the_first_path(
     qtbot, tmp_path, monkeypatch
 ) -> None:
     folder = tmp_path / "configs"
@@ -187,17 +188,16 @@ def test_folder_dropped_with_a_file_opens_the_file(
     window = _show(qtbot)
     opened = _spy_open_path(monkeypatch, window)
     pane = _input_pane(window)
-    mime = _files(folder, path)
+    mime = _files(path, folder)
     viewport = pane.editor.viewport()
 
     assert _drag(viewport, "enter", mime).isAccepted()
     assert pane.drop_highlighted()
     assert _drag(viewport, "drop", mime).isAccepted()
 
-    # Only files count, so this is a one-file drop.
-    assert opened == [(path, 1)]
+    # Only the first path opens, as for any drop of several.
+    assert opened == [(path, 2)]
     _wait_loaded(qtbot, window, _SAMPLE)
-    assert _status(window).text() == "Opened sample.json (23 B)"
 
 
 def test_drop_over_typed_input_asks_before_replacing(qtbot, tmp_path) -> None:

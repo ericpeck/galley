@@ -94,7 +94,7 @@ from galley.app.escape_string import (
     unescape_input,
     unescape_too_large_message,
 )
-from galley.app.file_drop import dropped_files
+from galley.app.file_drop import dropped_paths
 from galley.app.fonts import ui_font
 from galley.app.icons import toolbar_icon
 from galley.app.indent import DEFAULT_INDENT_CHOICE, YAML_TAB_REASON, indent_unit
@@ -2102,7 +2102,7 @@ class MainWindow(QMainWindow):
     def dropEvent(self, event: QDropEvent) -> None:
         """Open the first dropped file. A format in progress refuses it."""
         self._source_pane().set_drop_highlight(False)
-        files = dropped_files(event.mimeData())
+        files = dropped_paths(event.mimeData())
         if not files or not (self.can_open() or self._formatting):
             event.ignore()
             return
@@ -2120,7 +2120,7 @@ class MainWindow(QMainWindow):
         drop can say why it was refused, but the pane gets no outline (#86).
         """
         pane = self._source_pane()
-        files = dropped_files(event.mimeData())
+        files = dropped_paths(event.mimeData())
         if not files or not (self.can_open() or self._formatting):
             pane.set_drop_highlight(False)
             event.ignore()
