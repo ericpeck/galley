@@ -1869,8 +1869,9 @@ class MainWindow(QMainWindow):
 
         Toolbar, Input tab strip, Input editor, Input footer, splitter rail,
         Output tab strip, Output editor, Output footer, status bar actions.
-        Problems, when open, sits after the toolbar, where it is on screen.
-        The toolbar keeps its own order and ends at Format. Compare sets its
+        Problems, when open, sits just before the Input editor, so Tab from
+        its list still reaches the editor it describes (section 6 does not
+        place it). The toolbar keeps its own order and ends at Format. Compare sets its
         own order (section 6 does not cover it).
         """
         if self._compare_on():
@@ -1878,8 +1879,9 @@ class MainWindow(QMainWindow):
             return
         chain: list[QWidget] = [
             self._format_button,
-            *self._tab_stops_in(self._problems_pane),
-            *self._pane_stops(self._input_pane),
+            *self._pane_stops(
+                self._input_pane, before_editor=self._tab_stops_in(self._problems_pane)
+            ),
             self._splitter.handle(1).reset_button,
             *self._pane_stops(self._output_pane),
             *self._status.tab_stops(),
@@ -1906,7 +1908,9 @@ class MainWindow(QMainWindow):
             and widget.window() is self
         ]
 
-    def _pane_stops(self, pane: PaneWidget) -> list[QWidget]:
+    def _pane_stops(
+        self, pane: PaneWidget, before_editor: list[QWidget] | None = None
+    ) -> list[QWidget]:
         """Tab strip, find bar, editor, empty-state buttons, then footer."""
         empty = (pane.paste_button, pane.open_button)
         footer = (
@@ -1918,6 +1922,7 @@ class MainWindow(QMainWindow):
         return [
             pane.format_combo,
             *pane.find_bar.tab_stops(),
+            *(before_editor or []),
             pane.editor,
             *(button for button in empty if button is not None),
             *(button for button in footer if button is not None),

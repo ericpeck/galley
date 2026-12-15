@@ -118,3 +118,16 @@ def test_an_open_find_bar_sits_between_its_tab_strip_and_editor(qtbot) -> None:
     assert names[start + 1 : end][0] == "inputFindField"
     assert names[start + 1 : end][-1] == "inputFindClose"
     assert names[end + 1] == "footerPasteButton"
+
+
+def test_an_open_problems_list_leads_to_the_input_editor(qtbot) -> None:
+    window = _show(qtbot)
+    _ready(window)
+    window._input_pane.editor.setPlainText('{"a": 1,}')
+    window._actions.format.trigger()
+    qtbot.waitUntil(lambda: not window._formatting, timeout=15_000)
+    qtbot.waitUntil(lambda: window._problems_pane.isVisible(), timeout=5000)
+    names = _walk(qtbot, window, forward=True)
+    assert names[names.index("inputEditor") - 1] == "problemsList"
+    assert names.index("inputFormat") < names.index("problemsList")
+    window.shutdown_parse_worker()
