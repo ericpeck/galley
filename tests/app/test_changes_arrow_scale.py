@@ -123,7 +123,7 @@ def test_the_arrow_box_follows_the_font_and_is_centered(
     font = pane.list_view().font()
     assert changes_pane_module.arrow_box(font) == _expected_box(font)
     painted = _paint(pane, monkeypatch)
-    assert len(painted.polygons) == 1
+    assert len(painted.polygons) == 2  # two groups; the first is under test
     (args, _kwargs) = painted.arrow_args[0]
     rect, column = args[0], args[1]
     left, top, size = _box_of(painted.polygons[0], expanded=expanded)
