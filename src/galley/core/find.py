@@ -23,9 +23,16 @@ import re
 from bisect import bisect_left
 from typing import Literal, NamedTuple
 
-from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
-from ruamel.yaml.tokens import AnchorToken, KeyToken, ScalarToken, TagToken
+from ruamel.yaml.tokens import (
+    AliasToken,
+    AnchorToken,
+    KeyToken,
+    ScalarToken,
+    TagToken,
+)
+
+from galley.core.format import _clib_available, _safe_yaml
 
 FindSyntax = Literal["JSON", "YAML"]
 
@@ -38,6 +45,10 @@ _LOG = logging.getLogger(__name__)
 _JSON_KEY = re.compile(r'"([^"\\\n]*(?:\\.[^"\\\n]*)*)"[ \t]*:')
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 _QUOTED_STYLES = frozenset({"'", '"'})
+_BLOCK_STYLES = frozenset({"|", ">"})
+_LINE_BREAK = re.compile("\r\n|[\r\n\x85\u2028\u2029]")
+_INDENT = " \t"
+_TRAILING = " \t\r\n\x85\u2028\u2029"
 _GAP = "\n"
 _BOM = "\ufeff"
 
@@ -145,32 +156,73 @@ def utf16_offsets(offsets: list[int], astral: list[int]) -> list[int]:
 
 
 def _yaml_keys(text: str, *, pure: bool = False) -> list[tuple[int, int]]:
-    """Key scalars from the YAML scanner's tokens.
+    """Key spans from the YAML scanner's tokens.
 
-    A key is the scalar after a ``KeyToken``, past any anchor or tag. Both
-    scanners count characters, but over a leading BOM the C scanner starts
-    at 0 and the pure one at 1. The BOM is cut off first so both see the
-    same text, and the spans move back by one. ``pure`` forces the Python
-    scanner, which runs when ``ruamel.yaml.clib`` is not selected.
+    A key is the scalar or alias after a ``KeyToken``, past any anchor or
+    tag. An alias key's span is the alias, ``*`` included. A ``|`` or ``>``
+    key's span is its text lines: the indicator line and the indentation
+    before the first text are left out.
+
+    Both scanners count characters, but over a leading BOM the C scanner
+    starts at 0 and the pure one at 1. The BOM is cut off first so both see
+    the same text, and the spans move back by one. ``pure`` forces the Python
+    scanner. Otherwise, when the C scanner rejects the text, the pure one
+    scans it again, as Format does; that costs nothing for text the C
+    scanner reads.
     """
     shift = 1 if text.startswith(_BOM) else 0
+    source = text[shift:]
+    spans, failed = _scan_keys(source, shift, pure=pure)
+    if failed and not pure and _clib_available():
+        spans, _failed = _scan_keys(source, shift, pure=True)
+    if failed:
+        _LOG.debug("YAML scan stopped; Keys only uses the keys found so far.")
+    return spans
+
+
+def _scan_keys(
+    source: str, shift: int, *, pure: bool
+) -> tuple[list[tuple[int, int]], bool]:
+    """The key spans before the scan ends, and whether a YAML error ended it."""
     spans: list[tuple[int, int]] = []
     after_key = False
     try:
-        for token in YAML(typ="safe", pure=pure).scan(text[shift:]):
+        for token in _safe_yaml(pure=pure).scan(source):
             if isinstance(token, KeyToken):
                 after_key = True
                 continue
             if after_key and isinstance(token, (AnchorToken, TagToken)):
                 continue
-            if after_key and isinstance(token, ScalarToken):
-                start = token.start_mark.index + shift
-                end = token.end_mark.index + shift
-                if token.style in _QUOTED_STYLES:
-                    start += 1
-                    end -= 1
-                spans.append((start, end))
+            if after_key and isinstance(token, (ScalarToken, AliasToken)):
+                start = token.start_mark.index
+                end = token.end_mark.index
+                if isinstance(token, ScalarToken):
+                    if token.style in _QUOTED_STYLES:
+                        start += 1
+                        end -= 1
+                    elif token.style in _BLOCK_STYLES:
+                        start, end = _block_text(source, start, end)
+                spans.append((start + shift, end + shift))
             after_key = False
     except YAMLError:
-        _LOG.debug("YAML scan stopped; Keys only uses the keys found so far.")
-    return spans
+        return spans, True
+    return spans, False
+
+
+def _block_text(source: str, start: int, end: int) -> tuple[int, int]:
+    """The text of a block scalar token, without its indicator line.
+
+    ``start`` is the ``|`` or ``>``. The span starts at the first character
+    after the indentation of the line below, and drops the line breaks and
+    spaces at its end.
+    """
+    header_end = _LINE_BREAK.search(source, start, end)
+    if header_end is None:
+        return end, end
+    first = header_end.end()
+    while first < end and source[first] in _INDENT:
+        first += 1
+    last = end
+    while last > first and source[last - 1] in _TRAILING:
+        last -= 1
+    return first, last
