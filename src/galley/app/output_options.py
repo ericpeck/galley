@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QToolButton,
     QToolTip,
@@ -28,6 +27,7 @@ from PySide6.QtWidgets import (
 from galley.app.actions import not_available_reason
 from galley.app.fonts import ui_font
 from galley.app.indent import INDENT_CHOICES
+from galley.app.plain_label import PlainLabel
 from galley.app.style import link_button_style, muted_text_style, segment_style
 
 OUTPUT_OPTIONS_TITLE = "Output options"
@@ -175,12 +175,12 @@ class OutputOptionsPopover(QFrame):
         self._anchor: QPushButton | None = None
         self._sort_keys = sort_keys
 
-        title = QLabel(OUTPUT_OPTIONS_TITLE)
+        title = PlainLabel(OUTPUT_OPTIONS_TITLE)
         title.setObjectName("outputOptionsTitle")
         font = ui_font()
         font.setBold(True)
         title.setFont(font)
-        self._scope = QLabel(OUTPUT_SCOPE.format(label="JSON"))
+        self._scope = PlainLabel(OUTPUT_SCOPE.format(label="JSON"))
         self._scope.setObjectName("outputOptionsScope")
         self._scope.setStyleSheet(muted_text_style())
         header = QHBoxLayout()
@@ -202,9 +202,9 @@ class OutputOptionsPopover(QFrame):
         rows = QGridLayout()
         rows.setHorizontalSpacing(24)
         rows.setVerticalSpacing(12)
-        rows.addWidget(QLabel(INDENT_LABEL), 0, 0)
+        rows.addWidget(PlainLabel(INDENT_LABEL), 0, 0)
         rows.addWidget(self._indent, 0, 1, Qt.AlignmentFlag.AlignLeft)
-        rows.addWidget(QLabel(SORT_KEYS_LABEL), 1, 0)
+        rows.addWidget(PlainLabel(SORT_KEYS_LABEL), 1, 0)
         rows.addWidget(sort_host, 1, 1, Qt.AlignmentFlag.AlignLeft)
         rows.setColumnStretch(1, 1)
 
@@ -216,7 +216,7 @@ class OutputOptionsPopover(QFrame):
         self._reset.setCursor(Qt.CursorShape.PointingHandCursor)
         self._reset.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._reset.clicked.connect(self.reset_requested)
-        note = QLabel(APPLIES_NOTE)
+        note = PlainLabel(APPLIES_NOTE)
         note.setObjectName("outputOptionsNote")
         note.setStyleSheet(muted_text_style())
         footer = QHBoxLayout()
