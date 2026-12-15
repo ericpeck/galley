@@ -95,6 +95,12 @@ def _xml_text(problem: Problem, code: XMLProblemCode) -> str:
         return f"<{name}> opened on line {line} is never closed."
     if code == "xml_unfinished_tag":
         return f"The tag on line {line} isn't finished."
+    if code == "xml_unfinished_comment":
+        return f"The comment on line {line} isn't finished."
+    if code == "xml_unfinished_pi":
+        return f"The processing instruction on line {line} isn't finished."
+    if code == "xml_unclosed_cdata":
+        return f"The CDATA section on line {line} isn't finished."
     if code == "xml_bad_token":
         return (
             f"Unexpected character on line {line}. "
