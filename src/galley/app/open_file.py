@@ -5,10 +5,13 @@ Reading and decoding live in :mod:`galley.core.load`, and the words in
 describes the file now in Input, and reads files off the UI thread.
 """
 
+import threading
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QStandardPaths, QThreadPool, Signal
+from PySide6.QtCore import QObject, QStandardPaths, Signal
+from shiboken6 import isValid
 
 from galley.app.problems_settings import problems_settings
 from galley.core.load import LoadedDocument, LoadError, LoadErrorKind, read_document
@@ -78,39 +81,46 @@ def save_last_open_dir(directory: Path) -> None:
 
 
 class FileReader(QObject):
-    """Read files in a thread pool so the window keeps painting.
+    """Read files on daemon threads so the window keeps painting.
 
     Network drives and cloud placeholders can block a read. ``finished``
     carries the job number and a :class:`LoadedDocument` or a
-    :class:`LoadError`. The window ignores jobs it has moved past, which is
-    how a cancelled read is dropped.
+    :class:`LoadError`, and goes out on the thread this reader lives on. The
+    window ignores jobs it has moved past, which is how a cancelled read is
+    dropped.
+
+    The threads are not Qt's: Qt waits for its pool at exit, so a read that
+    never returns would keep Galley running after the window closed. Python
+    leaves a daemon thread behind at exit (#225, as for #114). A read that
+    returns after its window is gone is dropped.
     """
 
     finished = Signal(int, object)
 
     def read(self, job: int, path: Path) -> None:
-        # The global pool, so closing a window never waits on a stuck read.
-        QThreadPool.globalInstance().start(_ReadTask(self, job, path))
+        # A weak reference, so a stuck read does not keep the window alive.
+        threading.Thread(
+            target=_read_and_report,
+            args=(weakref.ref(self), job, path),
+            name="Open read",
+            daemon=True,
+        ).start()
 
 
-class _ReadTask(QRunnable):
-    def __init__(self, reader: FileReader, job: int, path: Path) -> None:
-        super().__init__()
-        self._reader = reader
-        self._job = job
-        self._path = path
-
-    def run(self) -> None:
-        result: LoadedDocument | LoadError
-        try:
-            result = read_document(self._path)
-        except LoadError as exc:
-            result = exc
-        except Exception:
-            # Any other failure still ends the job, so Open never hangs.
-            result = LoadError(LoadErrorKind.OS_ERROR)
-        try:
-            self._reader.finished.emit(self._job, result)
-        except RuntimeError:
-            # The window closed while the file was being read.
-            return
+def _read_and_report(reader_ref: weakref.ref[FileReader], job: int, path: Path) -> None:
+    result: LoadedDocument | LoadError
+    try:
+        result = read_document(path)
+    except LoadError as exc:
+        result = exc
+    except Exception:
+        # Any other failure still ends the job, so Open never hangs.
+        result = LoadError(LoadErrorKind.OS_ERROR)
+    reader = reader_ref()
+    if reader is None or not isValid(reader):
+        return
+    try:
+        reader.finished.emit(job, result)
+    except RuntimeError:
+        # The window closed while the file was being read.
+        return
