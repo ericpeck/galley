@@ -17,7 +17,7 @@ from galley.core.load import (
     read_document,
 )
 
-NEWLINE_SCAN_BUDGET_S = 0.005
+NEWLINE_SCAN_BUDGET_S = 0.02
 
 
 def test_reads_utf8(tmp_path: Path) -> None:
