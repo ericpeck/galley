@@ -1145,3 +1145,46 @@ def test_a_closed_window_leaves_no_compare_widgets_behind(qtbot) -> None:
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     QApplication.processEvents()
     assert _left_over() == before
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_a_folder_dropped_on_a_side_says_it_is_a_folder(
+    qtbot, inline_compare, tmp_path, side
+) -> None:
+    """A folder drag is taken from its URL; the read names it (#225)."""
+    folder = tmp_path / "configs"
+    folder.mkdir()
+    window = _show(qtbot)
+    _compare(qtbot, window)
+    mime = _files(folder)
+    editor = _left(window) if side == "left" else _right(window)
+    viewport = editor.viewport()
+
+    assert _drag(viewport, "enter", mime).isAccepted()
+    assert _drag(viewport, "drop", mime).isAccepted()
+    qtbot.waitUntil(
+        lambda: _status(window) == "configs is a folder. Choose a file to open.",
+        timeout=_WAIT_MS,
+    )
+
+    assert _left(window).toPlainText() == _LEFT
+    assert _right(window).toPlainText() == _RIGHT
+    assert _box(window, "replaceInput") is None
+    assert _box(window, "compareOpenSide") is None
+    assert not window._input_pane.drop_highlighted()
+    assert not window._output_pane.drop_highlighted()
+    assert window._compare._reading is None
+
+    # Compare still opens a real file on that side afterward.
+    path = _write(tmp_path / "sample.json", _SAMPLE)
+    _left(window).document().setModified(False)
+    assert _drop(viewport, _files(path))
+    if side == "left":
+        default = _wait_box(qtbot, window, "replaceInput").defaultButton()
+        assert default is not None
+        default.click()
+        _wait_left(qtbot, window, _SAMPLE)
+        assert _right(window).toPlainText() == _RIGHT
+    else:
+        _wait_right(qtbot, window, _SAMPLE)
+        assert _left(window).toPlainText() == _LEFT

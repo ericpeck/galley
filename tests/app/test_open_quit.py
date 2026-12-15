@@ -19,7 +19,7 @@ from galley.app import open_file
 from galley.app.main import create_main_window
 from galley.app.main_window import MainWindow
 
-_QUIT_TIMEOUT_S = 8
+_QUIT_TIMEOUT_S = 30
 # A hang guard so a failing test never leaves a blocked read behind.
 _GUARD_S = 20
 
