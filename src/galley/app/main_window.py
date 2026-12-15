@@ -95,6 +95,7 @@ from galley.app.escape_string import (
     unescape_too_large_message,
 )
 from galley.app.file_drop import dropped_files
+from galley.app.find_bar import FindBar
 from galley.app.fonts import ui_font
 from galley.app.icons import toolbar_icon
 from galley.app.indent import DEFAULT_INDENT_CHOICE, YAML_TAB_REASON, indent_unit
@@ -445,6 +446,12 @@ class MainWindow(QMainWindow):
         self._apply_editor_font()
         self._editor_font.changed.connect(self._apply_editor_font)
         self._compare = self._build_compare()
+        for bar in (
+            self._input_pane.find_bar,
+            self._output_pane.find_bar,
+            self._compare.find_bar(),
+        ):
+            bar.open_changed.connect(self._sync_find_action)
 
     def _build_compare(self) -> CompareMode:
         """Compare mode (#65 slices 3d and 3e): the one place the window wires it in.
@@ -2001,6 +2008,14 @@ class MainWindow(QMainWindow):
 
     def _open_find(self) -> None:
         self._find_pane().find_bar.open()
+        # Clicking a checked Find unchecks it first; the bar is still open.
+        self._sync_find_action()
+
+    def _sync_find_action(self, _is_open: bool = False) -> None:
+        """Check Find while any find bar is open, whichever way it got open."""
+        self._actions.find.setChecked(
+            any(bar.is_open() for bar in self.findChildren(FindBar))
+        )
 
     def _open_find_replace(self) -> None:
         """Input's bar with the replace row, whichever pane has focus."""

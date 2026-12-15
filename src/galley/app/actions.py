@@ -514,7 +514,10 @@ class ShellActions:
             "Select All",
             standard=QKeySequence.StandardKey.SelectAll,
         )
-        self.find = _action(parent, "Find…", standard=QKeySequence.StandardKey.Find)
+        # Checked while a find bar is open; the window keeps it in step.
+        self.find = _action(
+            parent, "Find…", standard=QKeySequence.StandardKey.Find, checkable=True
+        )
         self.find_next = _action(
             parent, "Find Next", standard=QKeySequence.StandardKey.FindNext
         )

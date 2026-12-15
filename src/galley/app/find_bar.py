@@ -261,6 +261,8 @@ class FindBar(QWidget):
     # The count text after each change, as screen readers hear it.
     count_changed = Signal(str)
     closed = Signal()
+    # True when the bar opens, False when it closes, for the window's Find action.
+    open_changed = Signal(bool)
 
     def __init__(
         self,
@@ -470,6 +472,12 @@ class FindBar(QWidget):
         """The bar's controls in Tab order, for the window to place as a group."""
         return list(self._tab_order)
 
+    def _set_open(self, is_open: bool) -> None:
+        if self._open == is_open:
+            return
+        self._open = is_open
+        self.open_changed.emit(is_open)
+
     def is_open(self) -> bool:
         return self._open
 
@@ -516,7 +524,7 @@ class FindBar(QWidget):
             self.field.setText(selected)
             self.field.blockSignals(False)
         was_open = self._open
-        self._open = True
+        self._set_open(True)
         if replace and self._replace_option:
             self._replace_shown = True
             self._replace_row.show()
@@ -535,7 +543,7 @@ class FindBar(QWidget):
         """Hide the bar and focus the editor with the current match selected."""
         if not self._open:
             return
-        self._open = False
+        self._set_open(False)
         self._timer.stop()
         self._replaced_timer.stop()
         self._cancel_request()
@@ -826,7 +834,7 @@ class FindBar(QWidget):
             return
         self._last_replacement = None
         if not self._open:
-            self._open = True
+            self._set_open(True)
             self.show()
             self._sync_layout()
         if self._waits_for_worker(lambda: self._step(forward=forward)):

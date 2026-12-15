@@ -324,6 +324,10 @@ class CompareMode(QObject):
     def changes_pane(self) -> ChangesPane:
         return self._changes
 
+    def find_bar(self) -> FindBar:
+        """The Right editor's find bar."""
+        return self._right_bar
+
     def right_editor(self) -> CodeEditor:
         return self._right
 
