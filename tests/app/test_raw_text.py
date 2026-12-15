@@ -193,7 +193,7 @@ def test_output_find_bar_does_not_fold_no_break_space_into_space(qtbot) -> None:
 
 
 # Reads of toPlainText() in src/galley/app/ that only count, test for blank,
-# or belong to Compare (tracked in #240, ui-spec §13). Everything else reads
+# or test for blank. Everything else reads
 # through CodeEditor.raw_text() / galley.app.editor.raw_text().
 _PLAIN_TEXT_READS: dict[str, set[str]] = {
     "main_window.py": {
@@ -203,12 +203,8 @@ _PLAIN_TEXT_READS: dict[str, set[str]] = {
         "_sync_input_state",  # footer counts
         "_sync_output_state",  # footer counts
     },
-    # Tracked in #240 (ui-spec §13: known v1 limitation for Compare).
     "compare_mode.py": {
-        "run",
-        "format",
-        "_apply_formatted",
-        "_sync_right_footer",
+        "_sync_right_footer",  # footer count and blank check
     },
 }
 
