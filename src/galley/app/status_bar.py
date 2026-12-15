@@ -212,6 +212,13 @@ class StatusBar(QStatusBar):
             QAccessibleAnnouncementEvent(self._message, text)
         )
 
+    def tab_stops(self) -> list[QWidget]:
+        """The footer's keyboard controls, left to right.
+
+        The message only takes focus while it is a link, so it comes last.
+        """
+        return [self._cancel, self._convert, self._message]
+
     def last_announcement(self) -> str:
         return self._announcement
 

@@ -95,6 +95,7 @@ from galley.app.escape_string import (
     unescape_too_large_message,
 )
 from galley.app.file_drop import dropped_files
+from galley.app.find_bar import FindBar
 from galley.app.fonts import ui_font
 from galley.app.icons import toolbar_icon
 from galley.app.indent import DEFAULT_INDENT_CHOICE, YAML_TAB_REASON, indent_unit
@@ -445,6 +446,12 @@ class MainWindow(QMainWindow):
         self._apply_editor_font()
         self._editor_font.changed.connect(self._apply_editor_font)
         self._compare = self._build_compare()
+        for bar in (
+            self._input_pane.find_bar,
+            self._output_pane.find_bar,
+            self._compare.find_bar(),
+        ):
+            bar.open_changed.connect(self._sync_find_action)
 
     def _build_compare(self) -> CompareMode:
         """Compare mode (#65 slices 3d and 3e): the one place the window wires it in.
@@ -1437,6 +1444,7 @@ class MainWindow(QMainWindow):
             return
         self._restore_output()
         self._status.set_state(self._cancelled_message())
+        self._status.announce(self._cancelled_message())
         self._cancel_status_timer.start(CANCELED_STATUS_MS)
         self._status.set_busy(Busy.IDLE)
         self._formatting = False
@@ -1535,6 +1543,9 @@ class MainWindow(QMainWindow):
         self._finish_format(self._success_status())
         if self._format_minify:
             self._show_minify_status(MINIFIED_MESSAGE)
+            self._status.announce(MINIFIED_MESSAGE)
+        else:
+            self._status.announce(self._success_status())
         self._record_result(
             "Minify" if self._format_minify else "Format", self._format_settings
         )
@@ -1862,6 +1873,31 @@ class MainWindow(QMainWindow):
         save_problems_preferences(self._problems_state, width)
 
     def _order_focus(self) -> None:
+        """Set the Tab order from the spec's section 6.
+
+        Toolbar, Input tab strip, Input editor, Input footer, splitter rail,
+        Output tab strip, Output editor, Output footer, status bar actions.
+        Problems, when open, sits just before the Input editor, so Tab from
+        its list still reaches the editor it describes (section 6 does not
+        place it). The toolbar keeps its own order and ends at Format. Compare sets its
+        own order (section 6 does not cover it).
+        """
+        if self._compare_on():
+            self._order_problems_to_editors()
+            return
+        chain: list[QWidget] = [
+            self._format_button,
+            *self._pane_stops(
+                self._input_pane, before_editor=self._tab_stops_in(self._problems_pane)
+            ),
+            self._splitter.handle(1).reset_button,
+            *self._pane_stops(self._output_pane),
+            *self._status.tab_stops(),
+        ]
+        for before, after in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(before, after)
+
+    def _order_problems_to_editors(self) -> None:
         """Move from the Problems list to Input, then Output."""
         problems = self._problems_pane.list_widget()
         minimize = self._problems_pane.minimize_button()
@@ -1870,6 +1906,35 @@ class MainWindow(QMainWindow):
         QWidget.setTabOrder(close, problems)
         QWidget.setTabOrder(problems, self._input_pane.editor)
         QWidget.setTabOrder(self._input_pane.editor, self._output_pane.editor)
+
+    def _tab_stops_in(self, container: QWidget) -> list[QWidget]:
+        """Tab stops under ``container``, in the order they were built."""
+        return [
+            widget
+            for widget in container.findChildren(QWidget)
+            if widget.focusPolicy() & Qt.FocusPolicy.TabFocus
+            and widget.window() is self
+        ]
+
+    def _pane_stops(
+        self, pane: PaneWidget, before_editor: list[QWidget] | None = None
+    ) -> list[QWidget]:
+        """Tab strip, find bar, editor, empty-state buttons, then footer."""
+        empty = (pane.paste_button, pane.open_button)
+        footer = (
+            pane.footer_paste_button,
+            pane.clear_button,
+            pane.options_button,
+            pane.copy_button,
+        )
+        return [
+            pane.format_combo,
+            *pane.find_bar.tab_stops(),
+            *(before_editor or []),
+            pane.editor,
+            *(button for button in empty if button is not None),
+            *(button for button in footer if button is not None),
+        ]
 
     def _success_status(self) -> str:
         source = self._format_source.casefold()
@@ -1944,6 +2009,12 @@ class MainWindow(QMainWindow):
 
     def _open_find(self) -> None:
         self._find_pane().find_bar.open()
+
+    def _sync_find_action(self, _is_open: bool = False) -> None:
+        """Check the toolbar's Find button while any find bar is open."""
+        self._toolbar.set_find_open(
+            any(bar.is_open() for bar in self.findChildren(FindBar))
+        )
 
     def _open_find_replace(self) -> None:
         """Input's bar with the replace row, whichever pane has focus."""

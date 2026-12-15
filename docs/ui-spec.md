@@ -46,7 +46,7 @@ Measured from the PNGs (1x pixel sampling of the 2x mocks). "Confirmed" = given 
 | `accent` | `#0080A6` | Format button, primary buttons, focus ring (2 px), active segment, selected scope toggle, progress fill, links like `Show in input →` icons, find-match outline | adjusted |
 | `accent.strong` | `#006786` | menu highlight row, info icon, link text on light bg (5.7:1) | measured |
 | `accent.ink` | `#004961` | JSON/YAML **keys** in code, text on `accent.tint` | measured |
-| `accent.tint` | `#E9F8FF` | active toolbar toggle (e.g. Find on), screen-label chip, diff "changed" chip | measured |
+| `accent.tint` | `#E9F8FF` | screen-label chip, diff "changed" chip | measured |
 | `accent.disabled` | `#86BFD0` | Format button with no input. `round(0.45 × accent + 0.55 × window.bg)` per channel. Measured `#86C2D4` was that blend of `#0088B0` over `#F3F2F2`; the same blend of `#0080A6` over `#F3F2F2` is `#86BFD0` | adjusted |
 | `selection` | `#99E0FF` | text selection and current find match fill | measured |
 | `info.tint` | `#C2D6DC` | info note icon backing (6e inline note) | low |
@@ -136,7 +136,7 @@ Measured at 1x, approximate:
 ### 5.1 Toolbar (ref: 3a)
 Order, left to right: `Paste`, `Copy` | `Undo`, `Redo` (paired tray) | `Outdent`, `Indent` (icon only) | indent size dropdown (`2 spaces`) | `Sort keys` | `Minify` | `Expand all`, `Collapse all` (icon only) | `Validate` … spacer … `Find` | **Format**.
 - Icon-only buttons need tooltips and accessible names.
-- `Find` shows `accent.tint` background when the find bar is open (4a, 4b).
+- `Find` shows the native pressed look while a find bar is open, and screen readers get its checked state. It uses no color of its own.
 - Toolbar acts on the focused pane (named by `Editing <pane>` under Format).
 
 ### 5.2 Format button (ref: 6d bottom strip)

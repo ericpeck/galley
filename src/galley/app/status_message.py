@@ -1,11 +1,24 @@
 """Status-bar message. A problem count can be activated to show the pane."""
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QMouseEvent, QResizeEvent, QShowEvent
+from PySide6.QtGui import (
+    QFocusEvent,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import QWidget
 
 from galley.app.plain_label import PlainLabel
 from galley.app.problem_text import problem_count_text
+from galley.app.theme import pane_edge_colors
+
+_RING_PX = 2
+_ACTIVATION_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 
 
 class StatusMessage(PlainLabel):
@@ -16,6 +29,12 @@ class StatusMessage(PlainLabel):
     the label paints. The full text also goes in the tooltip and the
     accessible description while it is elided. A ``detail``, such as an
     opened file's full path, goes in both and never on screen.
+
+    While it is a link it takes keyboard focus, paints its own 2 px focus
+    ring (the pane ring from ``pane_edge_colors``, 3:1 or better), and
+    Return, Enter and Space do what a click does. Plain text is never a Tab
+    stop, and a link that turns into plain text hands focus to the previous
+    Tab stop.
     """
 
     clicked = Signal()
@@ -27,12 +46,16 @@ class StatusMessage(PlainLabel):
         self._clickable = False
         self.setContentsMargins(8, 0, 8, 0)
         self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def is_link(self) -> bool:
+        """True while the message is a link that opens the Problems pane."""
+        return self._clickable
 
     def show_text(self, text: str, detail: str = "") -> None:
         """Show ordinary status text that does not open the pane."""
         self._detail = detail
-        self._clickable = False
-        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self._set_clickable(False)
         self._set_full_text(text)
         self.setAccessibleName(text)
 
@@ -40,8 +63,7 @@ class StatusMessage(PlainLabel):
         """Show ``N problems`` and accept a click."""
         label = problem_count_text(count)
         self._detail = ""
-        self._clickable = True
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._set_clickable(True)
         self._set_full_text(label)
         self.setAccessibleName(f"{label}. Show problems.")
 
@@ -86,10 +108,53 @@ class StatusMessage(PlainLabel):
         super().showEvent(event)
         self._elide()
 
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._clickable and event.key() in _ACTIVATION_KEYS:
+            self.clicked.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if not (self._clickable and self.hasFocus()):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        pen = QPen(pane_edge_colors(self.palette())[1])
+        pen.setWidth(_RING_PX)
+        pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        inset = _RING_PX // 2
+        painter.drawRect(self.rect().adjusted(inset, inset, -inset - 1, -inset - 1))
+
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if self._clickable and event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
         super().mouseReleaseEvent(event)
+
+    def _set_clickable(self, clickable: bool) -> None:
+        self._clickable = clickable
+        if clickable:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        else:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            if self.hasFocus():
+                # Keep the keyboard user's place; NoFocus would drop it.
+                window = self.window()
+                window.focusPreviousChild()
+            self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.update()
 
     def _set_full_text(self, text: str) -> None:
         self._full_text = text
