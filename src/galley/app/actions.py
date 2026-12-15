@@ -514,10 +514,9 @@ class ShellActions:
             "Select All",
             standard=QKeySequence.StandardKey.SelectAll,
         )
-        # Checked while a find bar is open; the window keeps it in step.
-        self.find = _action(
-            parent, "Find…", standard=QKeySequence.StandardKey.Find, checkable=True
-        )
+        # Not checkable: the Edit menu shares it. The toolbar button shows
+        # the open state (see MainToolbar.set_find_open).
+        self.find = _action(parent, "Find…", standard=QKeySequence.StandardKey.Find)
         self.find_next = _action(
             parent, "Find Next", standard=QKeySequence.StandardKey.FindNext
         )

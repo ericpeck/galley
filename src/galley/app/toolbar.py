@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import (
     QAction,
+    QActionEvent,
     QActionGroup,
     QKeySequence,
     QPainter,
@@ -163,7 +164,8 @@ class MainToolbar(QWidget):
         row.addStretch(1)
         self._cluster_gap = _spacer(_CLUSTER_GAP)
         row.addWidget(self._cluster_gap, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._find = _control(_tool_button(actions.find), group=6)
+        self._find_button = _FindButton()
+        self._find = _control(_tool_button(actions.find, self._find_button), group=6)
         row.addWidget(self._find.widget, 0, Qt.AlignmentFlag.AlignVCenter)
         self._pair_gap = _spacer(_OVERFLOW_GAP)
         row.addWidget(self._pair_gap, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -399,6 +401,10 @@ class MainToolbar(QWidget):
         for button, action in control.buttons:
             _present(button, action, icon_only=icon_only or not control.textual)
 
+    def set_find_open(self, is_open: bool) -> None:
+        """Show Find pressed, and checked for screen readers, while a bar is open."""
+        self._find_button.set_open(is_open)
+
     def sync_not_available(self) -> None:
         """Show each button's not-available reason, or its usual tooltip again."""
         for control in self._controls:
@@ -556,8 +562,33 @@ def _spacer(width: int) -> QWidget:
     return spacer
 
 
-def _tool_button(action: QAction) -> QWidget:
-    button = QToolButton()
+class _FindButton(QToolButton):
+    """Find's toolbar button. It alone shows the find bar's open state.
+
+    The shared Find action is not checkable (the Edit menu and the overflow
+    menu list it), and a button copies checkable and checked from its
+    default action whenever that changes, so this puts its own back.
+    A click never toggles it: with a default action, the click only
+    triggers the action, which opens or refocuses the bar.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._open = False
+        self.setCheckable(True)
+
+    def set_open(self, is_open: bool) -> None:
+        self._open = is_open
+        self.setChecked(is_open)
+
+    def actionEvent(self, event: QActionEvent) -> None:
+        super().actionEvent(event)
+        self.setCheckable(True)
+        self.setChecked(self._open)
+
+
+def _tool_button(action: QAction, button: QToolButton | None = None) -> QWidget:
+    button = button if button is not None else QToolButton()
     button.setDefaultAction(action)
     icon_only = action.text() in _ICON_ONLY
     icon = toolbar_icon(action.text(), pad=not icon_only)

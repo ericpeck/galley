@@ -2,8 +2,6 @@
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import (
-    QAccessible,
-    QAccessibleInterface,
     QFocusEvent,
     QKeyEvent,
     QMouseEvent,
@@ -14,7 +12,6 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
-    QAccessibleWidget,
     QLabel,
     QWidget,
 )
@@ -26,49 +23,6 @@ _RING_PX = 2
 _ACTIVATION_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 
 
-class _MessageAccessible(QAccessibleWidget):
-    """Reads as a link while the message opens the Problems pane."""
-
-    def __init__(self, widget: "StatusMessage") -> None:
-        super().__init__(widget, QAccessible.Role.StaticText)
-        self._message = widget
-
-    def role(self) -> QAccessible.Role:
-        if self._message.is_link():
-            return QAccessible.Role.Link
-        return QAccessible.Role.StaticText
-
-    def actionNames(self) -> list[str]:
-        if self._message.is_link():
-            return [QAccessible.actionText(QAccessible.pressAction())]
-        return []
-
-    def doAction(self, actionName: str) -> bool:
-        if self._message.is_link() and actionName == QAccessible.actionText(
-            QAccessible.pressAction()
-        ):
-            self._message.clicked.emit()
-            return True
-        return False
-
-
-_factory_installed = False
-
-
-def _accessible_for(class_name: str, obj: object) -> QAccessibleInterface | None:
-    if class_name == "StatusMessage" and isinstance(obj, StatusMessage):
-        return _MessageAccessible(obj)
-    return None
-
-
-def _install_accessibility() -> None:
-    global _factory_installed
-    if _factory_installed:
-        return
-    _factory_installed = True
-    QAccessible.installFactory(_accessible_for)
-
-
 class StatusMessage(QLabel):
     """Left-hand status text. Problem counts open the Problems pane.
 
@@ -78,9 +32,11 @@ class StatusMessage(QLabel):
     accessible description while it is elided. A ``detail``, such as an
     opened file's full path, goes in both and never on screen.
 
-    While it is a link it takes keyboard focus, shows the style's focus
-    rect, and Return, Enter and Space do what a click does. Plain text is
-    never a Tab stop.
+    While it is a link it takes keyboard focus, paints its own 2 px focus
+    ring (the pane ring from ``pane_edge_colors``, 3:1 or better), and
+    Return, Enter and Space do what a click does. Plain text is never a Tab
+    stop, and a link that turns into plain text hands focus to the previous
+    Tab stop.
     """
 
     clicked = Signal()
@@ -93,7 +49,6 @@ class StatusMessage(QLabel):
         self.setContentsMargins(8, 0, 8, 0)
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        _install_accessibility()
 
     def is_link(self) -> bool:
         """True while the message is a link that opens the Problems pane."""
@@ -196,7 +151,10 @@ class StatusMessage(QLabel):
             self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         else:
             self.setCursor(Qt.CursorShape.ArrowCursor)
-            self.clearFocus()
+            if self.hasFocus():
+                # Keep the keyboard user's place; NoFocus would drop it.
+                window = self.window()
+                window.focusPreviousChild()
             self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.update()
 

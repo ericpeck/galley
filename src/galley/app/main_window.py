@@ -2013,7 +2013,7 @@ class MainWindow(QMainWindow):
 
     def _sync_find_action(self, _is_open: bool = False) -> None:
         """Check Find while any find bar is open, whichever way it got open."""
-        self._actions.find.setChecked(
+        self._toolbar.set_find_open(
             any(bar.is_open() for bar in self.findChildren(FindBar))
         )
 

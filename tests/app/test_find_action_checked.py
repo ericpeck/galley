@@ -71,15 +71,16 @@ def test_the_shortcut_is_registered_once_and_works(qtbot) -> None:
 
 def test_the_overflow_menu_lists_find_without_a_check_mark(qtbot) -> None:
     window = _show(qtbot)
-    window.resize(560, 700)
-    QApplication.processEvents()
+    window.setMinimumSize(300, 300)
+    window.resize(300, 700)
     window._actions.find.trigger()
     overflow = window._toolbar.findChild(QToolButton, "toolbarOverflow")
     assert overflow is not None
-    if overflow.isVisible():
-        for item in overflow.menu().actions():
-            if item.text() == "Find…":
-                assert not item.isCheckable()
+    qtbot.waitUntil(overflow.isVisible, timeout=3000)
+    found = [item for item in overflow.menu().actions() if item.text() == "Find…"]
+    assert len(found) == 1
+    assert not found[0].isCheckable()
+    assert not found[0].isChecked()
 
 
 def test_triggering_find_opens_the_bar_and_checks_the_action(qtbot) -> None:
