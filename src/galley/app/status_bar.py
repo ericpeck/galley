@@ -23,10 +23,11 @@ from enum import Enum, auto
 
 from PySide6.QtCore import QEvent, QRect, Qt, Signal
 from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QFont
-from PySide6.QtWidgets import QLabel, QProgressBar, QPushButton, QStatusBar, QWidget
+from PySide6.QtWidgets import QProgressBar, QPushButton, QStatusBar, QWidget
 
 from galley.app.fonts import ui_font
 from galley.app.icons import toolbar_icon
+from galley.app.plain_label import PlainLabel
 from galley.app.status_message import StatusMessage
 from galley.app.style import muted_text_style, progress_style, status_bar_style
 from galley.core.formats import FORMAT_LABELS
@@ -59,7 +60,7 @@ class Busy(Enum):
     PROGRESS = auto()
 
 
-class ReservedLabel(QLabel):
+class ReservedLabel(PlainLabel):
     """Left-aligned text slot at least as wide as its widest expected text.
 
     The reserve follows font and style changes. Text wider than the
@@ -67,7 +68,7 @@ class ReservedLabel(QLabel):
     """
 
     def __init__(self, reserve: tuple[str, ...], parent: QWidget | None = None) -> None:
-        super().__init__(parent)
+        super().__init__("", parent)
         self._reserve = reserve
         self._reserve_width()
 
@@ -104,7 +105,7 @@ class StatusBar(QStatusBar):
         super().__init__(parent)
         # Before the stylesheet, whose change event redraws the check mark.
         # The words say it too, so the check mark is not the only cue.
-        self._check = QLabel()
+        self._check = PlainLabel()
         self._check.setObjectName("statusIcon")
         self._check.setContentsMargins(8, 0, 0, 0)
         self._check.hide()

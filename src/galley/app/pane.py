@@ -23,6 +23,7 @@ from galley.app.find_bar import FindBar
 from galley.app.fonts import ui_font
 from galley.app.format_picker import FormatComboBox
 from galley.app.open_file import InputDocument
+from galley.app.plain_label import PlainLabel
 from galley.app.stale_cue import StaleBanner, StaleTag
 from galley.app.style import (
     link_button_style,
@@ -126,7 +127,7 @@ class PaneWidget(QWidget):
         self.empty_overlay = self._build_empty_state()
         self.editor.attach_overlay(self.empty_overlay)
 
-        self.count_label = QLabel("Empty" if spec.kind is PaneKind.SOURCE else "")
+        self.count_label = PlainLabel("Empty" if spec.kind is PaneKind.SOURCE else "")
         self.count_label.setObjectName(f"{spec.name}Count")
         self.count_label.setStyleSheet(muted_text_style())
 
@@ -354,7 +355,7 @@ class PaneWidget(QWidget):
         self.source_path = path
 
     def _build_tab_strip(self) -> None:
-        tab = QLabel(self.spec.title)
+        tab = PlainLabel(self.spec.title)
         tab.setObjectName(f"{self.spec.name}TabTitle")
         tab.setAccessibleName(self.spec.title)
         self._tab_title = tab
@@ -364,7 +365,7 @@ class PaneWidget(QWidget):
         tab.setFont(tab_font)
 
         self._format_label = self.spec.format_label
-        format_caption = QLabel(self.spec.format_label)
+        format_caption = PlainLabel(self.spec.format_label)
         format_caption.setObjectName(f"{self.spec.name}FormatCaption")
         format_caption.setStyleSheet(muted_text_style())
         self._format_caption = format_caption
@@ -427,12 +428,12 @@ class PaneWidget(QWidget):
         overlay = QWidget()
         overlay.setObjectName(f"empty{self.spec.name.capitalize()}")
         overlay.setStyleSheet("background: transparent;")
-        heading = QLabel(_source_empty_heading())
+        heading = PlainLabel(_source_empty_heading())
         heading.setObjectName(f"{self.spec.name}EmptyTitle")
         heading.setWordWrap(True)
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
         style_empty_heading(heading)
-        hint = QLabel("⌨ ⌘V to paste · Ctrl+V on Windows")
+        hint = PlainLabel("⌨ ⌘V to paste · Ctrl+V on Windows")
         hint.setObjectName(f"{self.spec.name}EmptyHint")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hint.setStyleSheet(muted_text_style())
@@ -464,7 +465,7 @@ class PaneWidget(QWidget):
         overlay.setObjectName(f"empty{self.spec.name.capitalize()}")
         overlay.setStyleSheet("background: transparent;")
         overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        heading = QLabel("Formatted output will appear here.")
+        heading = PlainLabel("Formatted output will appear here.")
         heading.setObjectName(f"{self.spec.name}EmptyTitle")
         heading.setWordWrap(True)
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)

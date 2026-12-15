@@ -8,9 +8,10 @@ use AlternateBase with a clock in the text color.
 
 from PySide6.QtCore import QDateTime, QLocale, Qt
 from PySide6.QtGui import QPainter, QPaintEvent, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from galley.app.icons import glyph
+from galley.app.plain_label import PlainLabel
 from galley.app.style import stale_style
 
 STALE_TEXT = "Stale"
@@ -41,7 +42,7 @@ def banner_text(when: str) -> str:
     )
 
 
-class _ClockLabel(QLabel):
+class _ClockLabel(PlainLabel):
     """A label that paints the clock in its left padding, never focused."""
 
     def __init__(self, text: str, object_name: str, parent: QWidget | None) -> None:

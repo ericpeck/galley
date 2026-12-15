@@ -11,11 +11,9 @@ from PySide6.QtGui import (
     QResizeEvent,
     QShowEvent,
 )
-from PySide6.QtWidgets import (
-    QLabel,
-    QWidget,
-)
+from PySide6.QtWidgets import QWidget
 
+from galley.app.plain_label import PlainLabel
 from galley.app.problem_text import problem_count_text
 from galley.app.theme import pane_edge_colors
 
@@ -23,7 +21,7 @@ _RING_PX = 2
 _ACTIVATION_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
 
 
-class StatusMessage(QLabel):
+class StatusMessage(PlainLabel):
     """Left-hand status text. Problem counts open the Problems pane.
 
     Text too long for the slot is elided on screen only. ``text()`` and
@@ -86,7 +84,7 @@ class StatusMessage(QLabel):
 
     def displayed_text(self) -> str:
         """The text the label paints, elided when the slot is too narrow."""
-        return QLabel.text(self)
+        return super().text()
 
     def sizeHint(self) -> QSize:
         hint = super().sizeHint()
@@ -171,7 +169,7 @@ class StatusMessage(QLabel):
             )
         elided = shown != self._full_text
         if self.displayed_text() != shown:
-            QLabel.setText(self, shown)
+            super().setText(shown)
         parts = [self._full_text] if elided else []
         if self._detail:
             parts.append(self._detail)
