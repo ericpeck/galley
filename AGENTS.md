@@ -25,15 +25,15 @@ Import Qt only from `galley.app`. `galley.core` stays free of Qt. Ruff `TID251` 
 
 ## Merge
 
-Squash-merge only when the exact head commit has the approvals below, every check that ran on that commit passed, the branch is 0 commits behind `main`, and the pull request is not a draft. Approvals cover one commit: any new push needs a fresh approval.
+Claude, the lead agent, reviews and squash-merges pull requests. Squash-merge only when Claude has reviewed the exact head commit, every check that ran on that commit passed, the branch is 0 commits behind `main`, and the pull request is not a draft. A review covers one commit: any new push needs a fresh review.
 
-- Staff engineer reviewer.
-- UI or wording changes: also the UI/UX reviewer.
-- `AGENTS.md` and other project-rule changes: also the project owner.
+- The Cursor team's reviews are suggestions. They do not block a merge.
+- `AGENTS.md` and other project-rule changes: the project owner approves too.
+- The squash commit has no trailers.
 
 Lint, Secret scan, Test (macOS arm64), Test (Windows), perf, and perf (Windows) run on every pull request. YAML parser comparison and Disk image (macOS arm64) run only when a pull request changes files they cover. GitHub Release is skipped on pull requests; a skipped check is not a failure.
 
-Bring `main` into a branch with a merge commit. Never rebase or force-push a branch under review; that discards the approved commit.
+Bring `main` into a branch with a merge commit. Never rebase or force-push a branch under review; that discards the reviewed commit.
 
 ## Ownership
 
