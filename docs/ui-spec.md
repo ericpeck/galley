@@ -471,7 +471,6 @@ JSON output writes U+2028 and U+2029 as the escapes `\u2028` and `\u2029`, so a 
 ### Known limitations in v1
 
 - Galley reads a paragraph separator (U+2029) as a line break when you open or paste text, so one inside a JSON string is reported as an error. Use the escape `\u2029` instead.
-- When Compare looks for differences, it treats a no-break space (U+00A0) as a plain space and a line separator (U+2028) as a line break. The files themselves aren't changed.
 
 ---
 

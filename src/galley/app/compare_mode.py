@@ -470,8 +470,8 @@ class CompareMode(QObject):
         if not self.is_on():
             return
         host = self._host
-        left_text = host.left.editor.toPlainText()
-        right_text = self._right.toPlainText()
+        left_text = host.left.editor.raw_text()
+        right_text = self._right.raw_text()
         asked = (
             left_text,
             host.left.format_name(),
@@ -810,8 +810,8 @@ class CompareMode(QObject):
             return
         host = self._host
         sides: list[tuple[CompareSide, str, str]] = [
-            ("left", host.left.editor.toPlainText(), host.left.format_name()),
-            ("right", self._right.toPlainText(), host.right.format_name()),
+            ("left", host.left.editor.raw_text(), host.left.format_name()),
+            ("right", self._right.raw_text(), host.right.format_name()),
         ]
         sides = [side for side in sides if not _is_blank(side[1])]
         if not sides:
@@ -884,7 +884,7 @@ class CompareMode(QObject):
         changed: list[CodeEditor] = []
         for side, editor in (("left", left), ("right", self._right)):
             text = run.done.get(side)
-            if text is None or text == editor.toPlainText():
+            if text is None or text == editor.raw_text():
                 continue
             blocked = editor.blockSignals(True)
             try:
