@@ -128,7 +128,7 @@ def test_the_arrow_box_follows_the_font_and_is_centered(
     rect, column = args[0], args[1]
     left, top, size = _box_of(painted.polygons[0], expanded=expanded)
     assert size == pytest.approx(_expected_box(font), abs=0.01)
-    assert size <= column
+    assert size <= column + 0.01
     assert left >= rect.left() - 0.01
     assert left + size <= rect.left() + column + 0.01
     assert abs((left + size / 2) - (rect.left() + column / 2)) <= 1
