@@ -93,10 +93,12 @@ ROW_ROLE = Qt.ItemDataRole.UserRole + 1
 DEPTH_ROLE = Qt.ItemDataRole.UserRole + 2
 EXPANDED_ROLE = Qt.ItemDataRole.UserRole + 3
 
-# A group's children sit this far right of the group row.
+# A group's children sit this far right of the group row, or one glyph
+# column when that is wider (see ``ChangesDelegate.paint``).
 _CHILD_INDENT = 20
-# The glyph column's least width, the disclosure arrow box, and the gaps
-# between columns. The column grows with the font (see ``glyph_width``).
+# The glyph column's least width, the disclosure arrow's least box, and the
+# gaps between columns. The column grows with the font (see ``glyph_width``),
+# and so does the arrow box (see ``arrow_box``).
 _GLYPH_WIDTH = 16
 _ARROW_BOX = 10
 _GAP = 8
@@ -377,6 +379,8 @@ class ChangesDelegate(QStyledItemDelegate):
         self._line_column: tuple[tuple[str, ...], str, int] | None = None
         # (font key, width) of the glyph column for the last font.
         self._glyph_column: tuple[str, int] | None = None
+        # (font key, box) of the disclosure arrow for the last font.
+        self._arrow_column: tuple[str, int] | None = None
 
     def sizeHint(
         self,
@@ -405,10 +409,11 @@ class ChangesDelegate(QStyledItemDelegate):
         kind = row.kind if isinstance(row, ChangeRow) else None
         colors = row_colors(palette, selected=selected, kind=kind)
         depth = index.data(DEPTH_ROLE) or 0
-        left = rect.left() + ROW_MARGINS[0] + depth * _CHILD_INDENT
+        font = QFont(option.font)
+        indent = max(_CHILD_INDENT, self._glyph_width(font))
+        left = rect.left() + ROW_MARGINS[0] + depth * indent
         right = rect.right() - ROW_MARGINS[2]
         text_rect = QRect(left, rect.top(), max(0, right - left), rect.height())
-        font = QFont(option.font)
         if isinstance(row, ChangeRow):
             self._paint_change(painter, text_rect, font, row, colors)
         elif isinstance(row, GroupRow):
@@ -473,6 +478,16 @@ class ChangesDelegate(QStyledItemDelegate):
         self._glyph_column = (key, width)
         return width
 
+    def _arrow_box(self, font: QFont) -> int:
+        """``arrow_box`` for ``font``, cached per font."""
+        key = font.key()
+        cached = self._arrow_column
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        box = arrow_box(font)
+        self._arrow_column = (key, box)
+        return box
+
     def _line_width(self, font: QFont) -> int:
         """The line column: the widest of the report's line texts in
         ``font``, measured, not counted, since "22 → 24" is wider than
@@ -498,7 +513,8 @@ class ChangesDelegate(QStyledItemDelegate):
     ) -> None:
         metrics = QFontMetrics(font)
         glyph = self._glyph_width(font)
-        _paint_arrow(painter, rect, glyph, colors.text, expanded=expanded)
+        box = self._arrow_box(font)
+        _paint_arrow(painter, rect, glyph, colors.text, expanded=expanded, box=box)
         x = rect.left() + glyph + _GAP
         line_width = self._line_width(font)
         line_left = rect.right() - line_width
@@ -538,6 +554,13 @@ def glyph_width(font: QFont) -> int:
     metrics = QFontMetrics(bold)
     glyphs = (*CHANGE_GLYPHS.values(), _INFO_GLYPH)
     return max(_GLYPH_WIDTH, *(metrics.horizontalAdvance(glyph) for glyph in glyphs))
+
+
+def arrow_box(font: QFont) -> int:
+    """The disclosure arrow's box in ``font``: the font's cap height, never
+    less than 10 px and never wider than the glyph column (#220)."""
+    cap_height = round(QFontMetrics(font).capHeight())
+    return min(max(_ARROW_BOX, cap_height), glyph_width(font))
 
 
 def row_height(metrics: QFontMetrics) -> int:
@@ -630,21 +653,30 @@ def _draw(
 
 
 def _paint_arrow(
-    painter: QPainter, rect: QRect, column: int, color: QColor, *, expanded: bool
+    painter: QPainter,
+    rect: QRect,
+    column: int,
+    color: QColor,
+    *,
+    expanded: bool,
+    box: int = _ARROW_BOX,
 ) -> None:
     """▾ open or ▸ closed, drawn as a triangle like the gutter's fold arrows,
-    so it does not depend on the font."""
+    so its shape does not depend on the font's glyphs. The points are on a
+    10 px grid, scaled to ``box``."""
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(color)
-    box = _ARROW_BOX
+    scale = box / _ARROW_BOX
     left = rect.left() + (column - box) / 2
     top = rect.top() + (rect.height() - box) / 2
     if expanded:
         points = ((1, 3), (9, 3), (5, 8))
     else:
         points = ((3, 1), (3, 9), (8, 5))
-    painter.drawPolygon(QPolygonF([QPointF(left + x, top + y) for x, y in points]))
+    painter.drawPolygon(
+        QPolygonF([QPointF(left + x * scale, top + y * scale) for x, y in points])
+    )
     painter.setBrush(Qt.BrushStyle.NoBrush)
 
 
