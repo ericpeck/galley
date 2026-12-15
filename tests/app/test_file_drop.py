@@ -6,6 +6,7 @@ through ``open_path``. A test-built drag event does not own its
 ``QMimeData``, so each test keeps the mime object alive until the drag ends.
 """
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -487,3 +488,27 @@ def _require(window, name: str) -> QMessageBox:
 
 def _write(path: Path, text: str) -> None:
     path.write_bytes(text.encode("utf-8"))
+
+
+def test_a_drag_decides_from_the_url_without_touching_the_disk(
+    qtbot, tmp_path, monkeypatch
+) -> None:
+    """A share that is asleep must not stall the window mid-drag (#225)."""
+    path = tmp_path / "sample.json"
+    _write(path, _SAMPLE)
+    window = _show(qtbot)
+    seen: list[tuple[Path, bool]] = []
+    real_is_dir = Path.is_dir
+
+    def recording_is_dir(self: Path, *args, **kwargs) -> bool:
+        seen.append((self, threading.current_thread() is threading.main_thread()))
+        return real_is_dir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", recording_is_dir)
+    mime = _files(path)
+    viewport = _input_pane(window).editor.viewport()
+
+    assert _drag(viewport, "enter", mime).isAccepted()
+    assert _drag(viewport, "move", mime).isAccepted()
+
+    assert [call for call in seen if call[0] == path and call[1]] == []
