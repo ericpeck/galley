@@ -2,7 +2,7 @@
 
 ``kind`` says which problem this is. ``lineno`` and ``colno`` are the 1-based
 caret when the problem has one. ``details`` holds the structured facts the UI
-needs (a byte offset, a depth, or an escape). Banner sentences live in
+needs (a byte offset, a depth, an escape, or a digit limit). Banner sentences live in
 ``galley.app``.
 
 ``JSONDuplicateKeyError`` is a syntax-level problem, not an ``InputError``:
@@ -16,7 +16,7 @@ from typing import Literal
 
 MAX_DEPTH = 512
 
-InputKind = Literal["invalid_utf8", "too_deep", "bad_escape"]
+InputKind = Literal["invalid_utf8", "too_deep", "bad_escape", "number_too_long"]
 
 
 class InputError(Exception):
@@ -200,6 +200,20 @@ def nesting_error(line: int, column: int, *, depth: int) -> InputError:
         lineno=line,
         colno=column,
         details={"depth": depth},
+    )
+
+
+def number_error(line: int, column: int, *, limit: int) -> InputError:
+    """Build a ``number_too_long`` error at a number with more than ``limit`` digits.
+
+    ``limit`` is Python's ``sys.get_int_max_str_digits()``: past it an int
+    can't be written as decimal text.
+    """
+    return InputError(
+        "number_too_long",
+        lineno=line,
+        colno=column,
+        details={"limit": limit},
     )
 
 
