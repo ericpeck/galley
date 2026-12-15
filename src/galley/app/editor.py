@@ -869,15 +869,37 @@ class CodeEditor(QPlainTextEdit):
     def reveal_line(self, lineno: int, colno: int = 0) -> None:
         """Move the cursor to ``lineno``, scroll it into view, and focus.
 
-        ``colno`` is a 1-based column in characters; 0 is the line start.
-        Folded blocks that hide the line open first.
+        ``colno`` is a 1-based column in characters; 0 means the problem has
+        no column, so the cursor goes to the end of the line (#143). Folded
+        blocks that hide the line open first.
         """
         self.ensure_line_visible(lineno)
         cursor = self.textCursor()
-        cursor.setPosition(self._position_of(lineno, colno))
+        cursor.setPosition(self._landing_position(lineno, colno))
         self.setTextCursor(cursor)
         self.centerCursor()
         self.setFocus()
+
+    def _landing_position(self, lineno: int, colno: int) -> int:
+        """Where a jump to ``lineno`` and ``colno`` puts the cursor.
+
+        No column (0) is the end of the line; any other column is
+        ``_position_of``'s.
+        """
+        if colno > 0:
+            return self._position_of(lineno, colno)
+        block = self.document().findBlockByNumber(max(lineno, 1) - 1)
+        if not block.isValid():
+            block = self.document().lastBlock()
+        return block.position() + block.length() - 1
+
+    def landing_place(self, lineno: int, colno: int) -> tuple[int, int]:
+        """The 1-based line and column, in characters, a jump would land on."""
+        block = self.document().findBlock(self._landing_position(lineno, colno))
+        before = block.text().encode("utf-16-le")
+        offset = self._landing_position(lineno, colno) - block.position()
+        before = before[: 2 * offset]
+        return block.blockNumber() + 1, len(before.decode("utf-16-le")) + 1
 
     def _position_of(self, lineno: int, colno: int) -> int:
         """Document position of 1-based ``lineno`` and character ``colno``.

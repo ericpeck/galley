@@ -284,7 +284,7 @@ def test_f8_with_no_problems_does_nothing(qtbot) -> None:
     editor = window.findChild(CodeEditor, "inputEditor")
     assert isinstance(editor, CodeEditor)
     editor.setPlainText('{\n  "a": 1\n}\n')
-    editor.reveal_line(2)
+    editor.reveal_line(2, 1)
     _action(window, "Next Problem").trigger()
     _action(window, "Previous Problem").trigger()
     assert editor.cursor_place() == (2, 1)
