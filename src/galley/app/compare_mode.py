@@ -55,7 +55,7 @@ from galley.app.changes_pane import (
     difference_count_text,
 )
 from galley.app.editor import CHANGE_MARKERS, ChangeMarker, CodeEditor
-from galley.app.file_drop import dropped_files
+from galley.app.file_drop import dropped_paths
 from galley.app.find_bar import FindBar
 from galley.app.indent import indent_unit
 from galley.app.limits import COMPARE_WARNING_BYTES
@@ -1252,7 +1252,7 @@ class CompareMode(QObject):
 
     def _take_drop(self, watched: QWidget, event: QDropEvent, *, dropped: bool) -> None:
         """Follow a file drag, outlining the side it would load, or open it."""
-        files = dropped_files(event.mimeData())
+        files = dropped_paths(event.mimeData())
         if not files or not self._can_open():
             self._clear_drop_outline()
             event.ignore()
