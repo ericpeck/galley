@@ -1241,7 +1241,7 @@ class MainWindow(QMainWindow):
         self._format_started_s = _monotonic()
         self._reveal_timer.stop()
         self._status_before_format = self._status.state_text()
-        self._output_before_format = self._output_pane.editor.toPlainText()
+        self._output_before_format = self._output_pane.editor.raw_text()
         self._format_source = self._input_pane.format_name()
         # Minify writes JSON whatever Output shows; success switches it.
         # Validate reads Input in its own format and ignores Output's picker.
@@ -1626,7 +1626,7 @@ class MainWindow(QMainWindow):
 
     def _restore_output(self) -> None:
         editor = self._output_pane.editor
-        if editor.toPlainText() == self._output_before_format:
+        if editor.raw_text() == self._output_before_format:
             return
         editor.setPlainText(self._output_before_format)
 
