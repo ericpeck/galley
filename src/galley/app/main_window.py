@@ -1436,6 +1436,7 @@ class MainWindow(QMainWindow):
             return
         self._restore_output()
         self._status.set_state(self._cancelled_message())
+        self._status.announce(self._cancelled_message())
         self._cancel_status_timer.start(CANCELED_STATUS_MS)
         self._status.set_busy(Busy.IDLE)
         self._formatting = False
@@ -1534,6 +1535,9 @@ class MainWindow(QMainWindow):
         self._finish_format(self._success_status())
         if self._format_minify:
             self._show_minify_status(MINIFIED_MESSAGE)
+            self._status.announce(MINIFIED_MESSAGE)
+        else:
+            self._status.announce(self._success_status())
         self._record_result(
             "Minify" if self._format_minify else "Format", self._format_settings
         )
