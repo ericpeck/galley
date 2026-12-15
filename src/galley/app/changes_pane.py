@@ -94,7 +94,7 @@ DEPTH_ROLE = Qt.ItemDataRole.UserRole + 2
 EXPANDED_ROLE = Qt.ItemDataRole.UserRole + 3
 
 # A group's children sit this far right of the group row, or one glyph
-# column when that is wider (see ``child_indent``).
+# column when that is wider (see ``ChangesDelegate.paint``).
 _CHILD_INDENT = 20
 # The glyph column's least width, the disclosure arrow's least box, and the
 # gaps between columns. The column grows with the font (see ``glyph_width``),
@@ -662,8 +662,8 @@ def _paint_arrow(
     box: int = _ARROW_BOX,
 ) -> None:
     """▾ open or ▸ closed, drawn as a triangle like the gutter's fold arrows,
-    so it does not depend on the font. The points are on a 10 px grid,
-    scaled to ``box``."""
+    so its shape does not depend on the font's glyphs. The points are on a
+    10 px grid, scaled to ``box``."""
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(color)
