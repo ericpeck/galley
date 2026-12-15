@@ -9,3 +9,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # PySide6 is pinned and moves only by hand, with a full test pass. Without
+    # this, the weekly run fails because the three pins can't move together.
+    ignore:
+      - dependency-name: "pyside6*"
+      - dependency-name: "shiboken6"
