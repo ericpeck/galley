@@ -48,13 +48,15 @@ import json
 import math
 import os
 import re
+import sys
 import time
 from collections.abc import Callable
 from io import StringIO
 
 from ruamel.yaml import YAML
+from ruamel.yaml.constructor import ConstructorError, SafeConstructor
 from ruamel.yaml.emitter import Emitter as PureEmitter
-from ruamel.yaml.error import YAMLError
+from ruamel.yaml.error import StreamMark, YAMLError
 from ruamel.yaml.events import (
     AliasEvent,
     MappingEndEvent,
@@ -90,6 +92,7 @@ from galley.core.errors import (
     NotJSONValueError,
     escape_error,
     nesting_error,
+    number_error,
     utf8_input_error,
 )
 from galley.core.formats import format_named, targets_for
@@ -225,11 +228,70 @@ def _clib_available() -> bool:
     return _CLIB_READY
 
 
+class _GalleyConstructor(SafeConstructor):
+    """Safe loading that refuses what Galley can't hold or write.
+
+    - An int with more than ``sys.get_int_max_str_digits()`` digits loads, but
+      Python won't write it as decimal text, and a decimal one doesn't even
+      load. It raises ``number_too_long`` at the number (#235).
+    - A mapping key Python can't hash, such as a mapping or a list that
+      holds one, raises ruamel's "found unhashable key" error. Left alone,
+      ``check_mapping_key`` raises a bare ``TypeError`` (#236).
+    """
+
+    def construct_yaml_int(self, node: ScalarNode) -> int:
+        limit = sys.get_int_max_str_digits()
+        try:
+            value = super().construct_yaml_int(node)
+        except ValueError:
+            # A decimal int past the limit: Python won't read it either.
+            if limit and len(str(node.value).replace("_", "")) > limit:
+                raise _number_too_long(node, limit) from None
+            raise
+        # A power-of-two base reads any length, so look at the value: it has
+        # more digits than ``limit`` once it reaches 10 ** limit. Bits tell
+        # nearly every int apart first, since 10 ** limit has over 3 per digit.
+        if limit and value.bit_length() > limit * 3 and abs(value) >= 10**limit:
+            raise _number_too_long(node, limit)
+        return value
+
+    def check_mapping_key(
+        self,
+        node: MappingNode,
+        key_node: ScalarNode | SequenceNode | MappingNode,
+        mapping: dict[object, object],
+        key: object,
+        value: object,
+    ) -> bool:
+        try:
+            hash(key)
+        except TypeError:
+            raise ConstructorError(
+                "while constructing a mapping",
+                node.start_mark,
+                "found unhashable key",
+                key_node.start_mark,
+            ) from None
+        return super().check_mapping_key(node, key_node, mapping, key, value)
+
+
+_GalleyConstructor.add_constructor(
+    "tag:yaml.org,2002:int", _GalleyConstructor.construct_yaml_int
+)
+
+
+def _number_too_long(node: ScalarNode, limit: int) -> InputError:
+    """The ``number_too_long`` error at ``node``, 1-based like the others."""
+    return number_error(
+        node.start_mark.line + 1, node.start_mark.column + 1, limit=limit
+    )
+
+
 def _safe_yaml(*, pure: bool) -> YAML:
     """Safe YAML. ``pure`` forces the Python parser and emitter."""
-    if pure:
-        return YAML(typ="safe", pure=True)
-    return YAML(typ="safe")
+    yaml = YAML(typ="safe", pure=True) if pure else YAML(typ="safe")
+    yaml.Constructor = _GalleyConstructor
+    return yaml
 
 
 def _force_c_parser_error() -> bool:
@@ -1244,7 +1306,7 @@ def _yaml_from_events(text: str | bytes, *, pure: bool = False) -> object:
     stack: list[list[object]] = []
     root: object = None
 
-    def attach(value: object) -> None:
+    def attach(value: object, mark: StreamMark) -> None:
         nonlocal root
         if not stack:
             root = value
@@ -1259,10 +1321,11 @@ def _yaml_from_events(text: str | bytes, *, pure: bool = False) -> object:
         if state == "key":
             frame[0] = "value"
             frame[2] = value
+            frame[4] = mark
             return
         container = frame[1]
         if isinstance(container, dict):
-            container[frame[2]] = value
+            container[_mapping_key(frame[2], frame[3], frame[4])] = value
         frame[0] = "key"
         frame[2] = None
 
@@ -1271,23 +1334,44 @@ def _yaml_from_events(text: str | bytes, *, pure: bool = False) -> object:
             node: object = {}
             if event.anchor:
                 anchors[event.anchor] = node
-            attach(node)
-            stack.append(["key", node, None])
+            attach(node, event.start_mark)
+            stack.append(["key", node, None, event.start_mark, None])
         elif isinstance(event, MappingEndEvent):
             stack.pop()
         elif isinstance(event, SequenceStartEvent):
             node = []
             if event.anchor:
                 anchors[event.anchor] = node
-            attach(node)
-            stack.append(["seq", node, None])
+            attach(node, event.start_mark)
+            stack.append(["seq", node, None, event.start_mark, None])
         elif isinstance(event, SequenceEndEvent):
             stack.pop()
         elif isinstance(event, AliasEvent):
-            attach(anchors[event.anchor])
+            attach(anchors[event.anchor], event.start_mark)
         elif isinstance(event, ScalarEvent):
-            attach(_scalar_value(yaml, event))
+            attach(_scalar_value(yaml, event), event.start_mark)
     return root
+
+
+def _mapping_key(key: object, mapping_mark: StreamMark, key_mark: StreamMark) -> object:
+    """``key`` as ruamel's loader makes it: a list becomes a tuple.
+
+    A key Python still can't hash raises the same "found unhashable key"
+    error ruamel's loader raises, so a deep document ends as a shallow one
+    does (#236).
+    """
+    if isinstance(key, list):
+        key = tuple(key)
+    try:
+        hash(key)
+    except TypeError:
+        raise ConstructorError(
+            "while constructing a mapping",
+            mapping_mark,
+            "found unhashable key",
+            key_mark,
+        ) from None
+    return key
 
 
 def _scalar_value(yaml: YAML, event: ScalarEvent) -> object:
@@ -1345,21 +1429,40 @@ def _dump_map_step(
     child = mapping[key]
     jobs[-1] = ("map", mapping, indent, keys, index + 1)
     pad = " " * indent
-    key_text = _scalar_text(key)
+    if isinstance(key, tuple):
+        # A sequence key, as ``? [a, b]`` loads: a complex key, as ruamel writes it.
+        lines.extend(_complex_key_lines(key, pad))
+        lead = f"{pad}:"
+    else:
+        lead = f"{pad}{_scalar_text(key)}:"
     if isinstance(child, dict):
         if child:
-            lines.append(f"{pad}{key_text}:")
+            lines.append(lead)
             jobs.append(("map", child, indent + width, list(child), 0))
         else:
-            lines.append(f"{pad}{key_text}: {{}}")
+            lines.append(f"{lead} {{}}")
     elif isinstance(child, list):
         if child:
-            lines.append(f"{pad}{key_text}:")
+            lines.append(lead)
             jobs.append(("seq", child, indent + width, 0))
         else:
-            lines.append(f"{pad}{key_text}: []")
+            lines.append(f"{lead} []")
     else:
-        lines.append(f"{pad}{key_text}: {_scalar_text(child)}")
+        lines.append(f"{lead} {_scalar_text(child)}")
+
+
+def _complex_key_lines(key: tuple[object, ...], pad: str) -> list[str]:
+    """The lines of a sequence key, ``? - a`` and then each item under it.
+
+    A key's items are scalars: a list inside a key can't be hashed, so the
+    loader has already refused it.
+    """
+    if not key:
+        return [f"{pad}? []"]
+    return [
+        f"{pad}{'? ' if index == 0 else '  '}- {_scalar_text(item)}"
+        for index, item in enumerate(key)
+    ]
 
 
 def _dump_seq_step(
