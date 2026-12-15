@@ -9,6 +9,7 @@ import ruamel.yaml.main as ruamel_main
 from tests.core.order_lines import QUERY, REPLACE_BYTES, order_lines
 from tests.perf import time_runs
 
+import galley.core.find as find_module
 import galley.core.format as format_module
 from galley.core.find import (
     _yaml_keys,
@@ -213,6 +214,48 @@ def test_unchanged_yaml_key_spans(engine: str) -> None:
     ]
     assert key_spans("a: 1\n---\nb: 2\n", "YAML") == [(0, 1), (9, 10)]
     assert key_spans("\U0001f600: 1\nk: 2\n", "YAML") == [(0, 1), (5, 6)]
+
+
+# The most characters of YAML that Keys only scans again with the pure scanner.
+RESCAN_CAP = 192_000
+
+
+def _rows(count: int) -> str:
+    return "".join(f"key{n}: value number {n}\n" for n in range(count))
+
+
+def test_the_pure_rescan_is_capped_at_the_yaml_busy_size() -> None:
+    assert find_module._PURE_RESCAN_MAX_CHARS == RESCAN_CAP
+
+
+def test_past_the_cap_only_the_scanner_that_reads_the_text_finds_its_keys(
+    engine: str,
+) -> None:
+    rows = _rows(RESCAN_CAP // 24)
+    text = rows + 'bad: "\\ud800"\nafter: 1\n'
+    assert len(text) > RESCAN_CAP
+    keys = _keys(text, "YAML")
+    expected = [f"key{n}" for n in range(RESCAN_CAP // 24)]
+    # The C scanner stops at the escape; the pure scanner is the only one here.
+    expected += ["bad"] if engine == "c" else ["bad", "after"]
+    assert keys == expected
+
+
+def test_up_to_the_cap_the_pure_scanner_reads_on(engine: str) -> None:
+    text = 'bad: "\\ud800"\nafter: 1\n'
+    assert len(text) <= RESCAN_CAP
+    assert _keys(text, "YAML") == ["bad", "after"]
+
+
+@pytest.mark.perf
+def test_keys_only_scan_of_2_mb_yaml_with_an_open_quote_is_timed(perf_budget) -> None:
+    text = _rows(80_000) + 'last: "unterminated'
+    assert len(text) > 2_000_000
+    perf_budget.within(
+        0.3,
+        lambda: key_spans(text, "YAML"),
+        fixture=f"YAML keys, {len(text):,} characters, last line an open quote",
+    )
 
 
 def test_text_that_stops_parsing_keeps_the_keys_before_it() -> None:
