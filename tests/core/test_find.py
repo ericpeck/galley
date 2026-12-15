@@ -5,9 +5,11 @@ import json
 import sys
 
 import pytest
+import ruamel.yaml.main as ruamel_main
 from tests.core.order_lines import QUERY, REPLACE_BYTES, order_lines
 from tests.perf import time_runs
 
+import galley.core.format as format_module
 from galley.core.find import (
     _yaml_keys,
     astral_offsets,
@@ -141,6 +143,76 @@ def test_yaml_bom_moves_the_keys_one_place(pure: bool) -> None:
 def test_the_pure_scanner_finds_the_same_keys() -> None:
     for text in (YAML_TEXT, "\ufeff" + YAML_TEXT):
         assert _yaml_keys(text, pure=True) == key_spans(text, "YAML")
+
+
+@pytest.fixture(params=["c", "pure"])
+def engine(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run a test with the C scanner, then with it hidden (as on Windows)."""
+    if request.param == "c":
+        if not format_module._clib_available():
+            pytest.skip("ruamel.yaml.clib is not installed")
+        return "c"
+    monkeypatch.setattr(ruamel_main, "CParser", None)
+    monkeypatch.setattr(ruamel_main, "CEmitter", None)
+    monkeypatch.setattr(format_module, "_CLIB_READY", False)
+    return "pure"
+
+
+# Fake data. The C scanner rejects a surrogate escape that the pure scanner reads.
+PURE_ONLY_TEXT = 'first: "\\ud800"\nsecond: 1\nthird: [x]\n'
+
+
+def test_a_document_only_the_pure_scanner_reads_still_has_keys(engine: str) -> None:
+    assert _keys(PURE_ONLY_TEXT, "YAML") == ["first", "second", "third"]
+    assert len(_keys_only(PURE_ONLY_TEXT, "YAML", "second")) == 1
+
+
+def test_alias_keys_are_keys(engine: str) -> None:
+    text = "base: &tag 1\n*tag : 2\nflow: {*tag : 3}\n"
+    assert _keys(text, "YAML") == ["base", "*tag", "flow", "*tag"]
+    assert _keys_only(text, "YAML", "tag") == [
+        text.index("*tag") + 1,
+        text.rindex("*tag") + 1,
+    ]
+
+
+@pytest.mark.parametrize("header", ["|", "|-", "|+", "|2", ">", ">-", ">2-"])
+def test_block_scalar_keys_leave_out_the_indicator(engine: str, header: str) -> None:
+    text = f"? {header}\n  block key\n  next line\n: value\nplain: 1\n"
+    assert _keys(text, "YAML")[0].startswith("block key")
+    assert "\n" in _keys(text, "YAML")[0]
+    assert _keys(text, "YAML")[1:] == ["plain"]
+    assert _keys_only(text, "YAML", header) == []
+    assert _keys_only(text, "YAML", "block key") == [text.index("block key")]
+
+
+def test_a_block_scalar_key_with_a_comment_on_its_indicator_line(engine: str) -> None:
+    text = "? | # note\n  only text\n: v\n"
+    assert _keys(text, "YAML") == ["only text"]
+    assert _keys_only(text, "YAML", "note") == []
+
+
+def test_unchanged_yaml_key_spans(engine: str) -> None:
+    text = (
+        "plain: 1\n'single': 2\n\"double\": 3\n? complex\n: 4\n"
+        "flow: {inner: 5, 'q': 6}\nnaive: caf\u00e9\n\U0001f600 face: 7\n"
+        "---\nsecond: 8\n---\nthird: [9]\n"
+    )
+    assert _keys(text, "YAML") == [
+        "plain",
+        "single",
+        "double",
+        "complex",
+        "flow",
+        "inner",
+        "q",
+        "naive",
+        "\U0001f600 face",
+        "second",
+        "third",
+    ]
+    assert key_spans("a: 1\n---\nb: 2\n", "YAML") == [(0, 1), (9, 10)]
+    assert key_spans("\U0001f600: 1\nk: 2\n", "YAML") == [(0, 1), (5, 6)]
 
 
 def test_text_that_stops_parsing_keeps_the_keys_before_it() -> None:
