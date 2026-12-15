@@ -48,6 +48,11 @@ _QUOTED_STYLES = frozenset({"'", '"'})
 _BLOCK_STYLES = frozenset({"|", ">"})
 _LINE_BREAK = re.compile("\r\n|[\r\n\x85\u2028\u2029]")
 _INDENT = " \t"
+# The pure scanner reads about 1.8 million characters a second and this runs
+# on the UI thread, so past this size the keys the C scanner found before it
+# stopped are kept. It matches the YAML busy size, YAML_BUSY_BYTES in
+# galley.app.limits, which galley.core may not import.
+_PURE_RESCAN_MAX_CHARS = 192_000
 _TRAILING = " \t\r\n\x85\u2028\u2029"
 _GAP = "\n"
 _BOM = "\ufeff"
@@ -167,15 +172,23 @@ def _yaml_keys(text: str, *, pure: bool = False) -> list[tuple[int, int]]:
     starts at 0 and the pure one at 1. The BOM is cut off first so both see
     the same text, and the spans move back by one. ``pure`` forces the Python
     scanner. Otherwise, when the C scanner rejects the text, the pure one
-    scans it again, as Format does; that costs nothing for text the C
-    scanner reads.
+    scans it again, as Format does. That rescan runs only for text up to
+    ``_PURE_RESCAN_MAX_CHARS`` characters. A larger text keeps the keys the C
+    scanner found before it stopped. Text the C scanner reads is scanned once.
     """
     shift = 1 if text.startswith(_BOM) else 0
     source = text[shift:]
     spans, failed = _scan_keys(source, shift, pure=pure)
-    if failed and not pure and _clib_available():
-        spans, _failed = _scan_keys(source, shift, pure=True)
-    if failed:
+    if (
+        failed
+        and not pure
+        and len(source) <= _PURE_RESCAN_MAX_CHARS
+        and _clib_available()
+    ):
+        spans, stopped = _scan_keys(source, shift, pure=True)
+    else:
+        stopped = failed
+    if stopped:
         _LOG.debug("YAML scan stopped; Keys only uses the keys found so far.")
     return spans
 
