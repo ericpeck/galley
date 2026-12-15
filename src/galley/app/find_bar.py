@@ -20,10 +20,9 @@ tried again until the query or a toggle changes.
 
 The plain search is :mod:`galley.core.find`. The bar keeps the editor's
 text and its key mask until the document changes, so typing a query only
-runs the search. A bar with the replace row searches the raw text, which
-keeps no-break spaces, so its count is what Replace All replaces. A
-document over its #42 busy size waits ``FIND_DELAY_MS`` after the last
-keystroke before it searches.
+runs the search. Both bars search ``editor.raw_text()``, keeping no-break
+spaces and U+2028 intact. A document over its #42 busy size waits
+``FIND_DELAY_MS`` after the last keystroke before it searches.
 """
 
 from bisect import bisect_left, bisect_right
@@ -119,8 +118,6 @@ MISSING_GROUP = "The pattern has no group {group}."
 # Why the last Regex or Whole word search found nothing to show.
 _INVALID = "invalid"
 _TIMED_OUT = "timed out"
-# QTextDocument.toRawText() puts this between blocks.
-_BLOCK_BREAK = "\u2029"
 _FIELD_MIN_WIDTH = 120
 _FIELD_MAX_WIDTH = 320
 _ERROR_BORDER = 2
@@ -989,17 +986,11 @@ class FindBar(QWidget):
     def _source_text(self) -> tuple[str, list[int]]:
         """The text the search runs on, and its astral offsets.
 
-        With the replace row it is the raw text, block breaks as newlines.
-        toPlainText() would turn no-break spaces into spaces, so a query
-        with a space would count matches Replace All never writes back.
-        Both have the same length, so offsets don't move.
+        Reads raw text (block breaks as newlines) so U+00A0 and U+2028 are
+        not folded into spaces or line breaks.
         """
         if self._text is None:
-            if self._replace_option:
-                raw = self._editor.document().toRawText()
-                self._text = raw.replace(_BLOCK_BREAK, "\n")
-            else:
-                self._text = self._editor.toPlainText()
+            self._text = self._editor.raw_text()
             self._astral = astral_offsets(self._text)
             self._version = next(_TEXT_VERSIONS)
         return self._text, self._astral
