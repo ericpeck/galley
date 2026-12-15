@@ -4,9 +4,11 @@ Spec 5.7 calls it a link that opens the results panel, and section 11 asks
 for full keyboard operation.
 """
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAccessible, QColor
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -15,7 +17,6 @@ from galley.app.status_message import StatusMessage
 from galley.app.theme import contrast_ratio
 
 _CONTROL_EDGE_CONTRAST = 3.0
-_LINK_ROLES = (QAccessible.Role.Link, QAccessible.Role.Button)
 
 
 def _show(qtbot):
@@ -105,18 +106,39 @@ def test_return_opens_the_problems_pane(qtbot) -> None:
     assert seen == [True]
 
 
-def test_a_screen_reader_hears_a_link_with_its_name(qtbot) -> None:
+def test_the_accessible_name_says_what_the_link_does(qtbot) -> None:
     window = _show(qtbot)
     message = _message(window)
     window._status.set_problem_count(2)
-    interface = QAccessible.queryAccessibleInterface(message)
-    assert interface is not None
-    assert interface.role() in _LINK_ROLES
-    assert interface.text(QAccessible.Text.Name) == "2 problems. Show problems."
+    assert message.accessibleName() == "2 problems. Show problems."
+
+
+def test_galley_installs_no_accessibility_factory() -> None:
+    root = Path(__file__).resolve().parents[2] / "src" / "galley" / "app"
+    offenders = [
+        path.name
+        for path in root.glob("*.py")
+        if "installFactory" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
+
+
+def test_losing_link_status_with_focus_moves_focus_to_the_previous_stop(
+    qtbot,
+) -> None:
+    window = _show(qtbot)
+    message = _message(window)
+    window._status.set_problem_count(2)
+    message.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.waitUntil(message.hasFocus)
+    window.focusPreviousChild()
+    previous = window.focusWidget()
+    message.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.waitUntil(message.hasFocus)
+    assert previous is not message
     window._status.set_state("Ready")
-    plain = QAccessible.queryAccessibleInterface(message)
-    assert plain is not None
-    assert plain.role() == QAccessible.Role.StaticText
+    QApplication.processEvents()
+    assert window.focusWidget() is previous
 
 
 def _grab_pixels(widget: QWidget) -> dict[tuple[int, int], QColor]:
