@@ -127,3 +127,26 @@ def _over_deep_yaml() -> str:
     lines = [f"{'  ' * level}k:" for level in range(depth)]
     lines.append(f"{'  ' * depth}1")
     return "\n".join(lines) + "\n"
+
+
+def test_number_too_long_banner_names_the_limit_and_the_line() -> None:
+    error = InputError(
+        "number_too_long",
+        lineno=3,
+        colno=5,
+        details={"limit": 4300},
+    )
+    assert banner_text(error) == (
+        "A number in this YAML has more than 4,300 digits, "
+        "so Galley can't write it. The first one is on line 3."
+    )
+
+
+def test_a_real_too_long_number_gets_that_banner() -> None:
+    text = "a: 1\nb: 0x" + "f" * 3700 + "\n"
+    try:
+        format_yaml(text)
+    except InputError as error:
+        assert banner_text(error).startswith("A number in this YAML has more than")
+    else:
+        raise AssertionError("format_yaml accepted a number Galley can't write")
