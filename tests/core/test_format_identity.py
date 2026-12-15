@@ -26,7 +26,6 @@ import os
 from pathlib import Path
 
 import pytest
-import ruamel.yaml.main as ruamel_main
 from benchmarks.size_bench import (
     JSON_FOOTER_PREFIX,
     JSON_FOOTER_SUFFIX,
@@ -42,7 +41,6 @@ from benchmarks.size_bench import (
     render_realistic_yaml,
 )
 
-import galley.core.format as format_module
 from galley.core.errors import InputError
 from galley.core.format import format_document
 from galley.core.load import detect_format
@@ -153,18 +151,6 @@ def _corpus(tmp: Path) -> dict[str, str | bytes]:
 
 def _expected() -> Records:
     return json.loads(_GOLDEN.read_text(encoding="utf-8"))
-
-
-@pytest.fixture(params=("c", "pure"))
-def engine(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
-    if request.param == "c":
-        if not format_module._clib_available():
-            pytest.skip("ruamel.yaml.clib is not installed")
-        return "c"
-    monkeypatch.setattr(ruamel_main, "CParser", None)
-    monkeypatch.setattr(ruamel_main, "CEmitter", None)
-    monkeypatch.setattr(format_module, "_CLIB_READY", False)
-    return "pure"
 
 
 def test_json_and_yaml_output_bytes_are_unchanged(tmp_path: Path, engine: str) -> None:

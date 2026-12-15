@@ -12,6 +12,7 @@ that every line still ends up with the colors an eager pass gives it.
 import json
 import time
 from collections.abc import Callable
+from itertools import pairwise
 
 import pytest
 import ruamel.yaml.main as ruamel_main
@@ -205,7 +206,7 @@ def _largest_gap(qtbot, editor: CodeEditor) -> float:
         ticks.append(time.monotonic())
     finally:
         heartbeat.stop()
-    return max(later - earlier for earlier, later in zip(ticks, ticks[1:]))
+    return max(later - earlier for earlier, later in pairwise(ticks))
 
 
 def _json_lines(count: int) -> str:

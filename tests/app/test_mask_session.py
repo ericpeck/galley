@@ -16,6 +16,7 @@ value is fake (``tests/core/mask_rows.py``).
 
 import functools
 import time
+from itertools import pairwise
 
 import pytest
 from PySide6.QtCore import QTimer
@@ -98,4 +99,4 @@ def _largest_gap(qtbot, session: ParseSession, text: str, source: str) -> float:
     output = done.args[0]
     assert MASK in output
     assert "user0@example.com" not in output
-    return max(later - earlier for earlier, later in zip(ticks, ticks[1:]))
+    return max(later - earlier for earlier, later in pairwise(ticks))

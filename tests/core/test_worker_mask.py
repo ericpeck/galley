@@ -94,11 +94,14 @@ _PLAIN_JSON = '{"id": 7, "items": [1, 2.5, true, null, "x y"], "meta": {"k": "v"
 _PLAIN_YAML = "id: 7\nitems:\n- 1\n- 2.5\n- true\n- null\n- x y\nmeta:\n  k: v\n"
 
 
+_DEFAULT_RULES = MaskRules()
+
+
 def _job(
     text: str,
     source: str,
     target: str | None = None,
-    rules: MaskRules | None = MaskRules(),
+    rules: MaskRules | None = _DEFAULT_RULES,
     **extra: object,
 ) -> FormatJob:
     return FormatJob(

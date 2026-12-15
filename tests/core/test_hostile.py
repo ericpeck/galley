@@ -735,7 +735,7 @@ def test_the_network_guard_records_each_try(monkeypatch: pytest.MonkeyPatch) -> 
         for attempt in (
             lambda: socket.create_connection(("example.invalid", 80)),
             lambda: urllib.request.urlopen("http://example.invalid/"),
-            lambda: open("/etc/passwd"),  # noqa: SIM115
+            lambda: open("/etc/passwd"),
         ):
             with pytest.raises(AssertionError, match="XML tried"):
                 attempt()
