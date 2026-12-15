@@ -31,7 +31,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -44,6 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from galley.app.plain_label import PlainLabel
 from galley.app.theme import (
     composite,
     contrast_ratio,
@@ -294,11 +294,11 @@ class ResultsPanel(QWidget):
         self._tabs: list[_Tab] = []
         self._minimized = False
 
-        self._title = QLabel()
+        self._title = PlainLabel()
         self._title.setObjectName(f"{prefix}Title")
         self._title.setStyleSheet("font-weight: 700;")
 
-        self._badge = QLabel("0")
+        self._badge = PlainLabel("0")
         self._badge.setObjectName(f"{prefix}Badge")
         self._badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
