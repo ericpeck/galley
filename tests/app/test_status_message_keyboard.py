@@ -151,7 +151,7 @@ def _grab_pixels(widget: QWidget) -> dict[tuple[int, int], QColor]:
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_focus_shows_the_native_focus_rect_with_enough_contrast(
+def test_focus_shows_a_ring_with_enough_contrast(
     qtbot, install_scheme, scheme: str
 ) -> None:
     window = _show(qtbot)

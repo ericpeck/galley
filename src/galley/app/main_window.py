@@ -2008,11 +2008,9 @@ class MainWindow(QMainWindow):
 
     def _open_find(self) -> None:
         self._find_pane().find_bar.open()
-        # Clicking a checked Find unchecks it first; the bar is still open.
-        self._sync_find_action()
 
     def _sync_find_action(self, _is_open: bool = False) -> None:
-        """Check Find while any find bar is open, whichever way it got open."""
+        """Check the toolbar's Find button while any find bar is open."""
         self._toolbar.set_find_open(
             any(bar.is_open() for bar in self.findChildren(FindBar))
         )

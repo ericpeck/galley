@@ -261,7 +261,7 @@ class FindBar(QWidget):
     # The count text after each change, as screen readers hear it.
     count_changed = Signal(str)
     closed = Signal()
-    # True when the bar opens, False when it closes, for the window's Find action.
+    # True when the bar opens, False when it closes, for the toolbar's Find button.
     open_changed = Signal(bool)
 
     def __init__(
