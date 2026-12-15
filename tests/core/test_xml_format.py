@@ -651,3 +651,12 @@ def test_an_unclosed_cdata_after_a_closed_one_names_the_second() -> None:
         format_xml("<r><![CDATA[a]]>\n<![CDATA[b</r>")
     error = caught.value
     assert (error.code, error.lineno, error.colno) == ("xml_unclosed_cdata", 2, 1)
+
+
+@pytest.mark.parametrize("body", ["x" * 200_000, "line of text\n" * 20_000])
+def test_a_long_unclosed_cdata_still_names_its_start(body: str) -> None:
+    # Expat hands a long section to the parser in pieces before the text ends.
+    with pytest.raises(XMLSyntaxError) as caught:
+        format_xml("<r>\n<![CDATA[" + body)
+    error = caught.value
+    assert (error.code, error.lineno, error.colno) == ("xml_unclosed_cdata", 2, 1)
