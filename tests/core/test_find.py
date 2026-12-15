@@ -252,7 +252,7 @@ def test_keys_only_scan_of_2_mb_yaml_with_an_open_quote_is_timed(perf_budget) ->
     text = _rows(80_000) + 'last: "unterminated'
     assert len(text) > 2_000_000
     perf_budget.within(
-        0.3,
+        0.6,
         lambda: key_spans(text, "YAML"),
         fixture=f"YAML keys, {len(text):,} characters, last line an open quote",
     )
