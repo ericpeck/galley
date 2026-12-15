@@ -66,6 +66,8 @@ _BAD_TOKEN_ERRORS = frozenset(
 )
 # The text ends inside a tag, comment, or PI. Expat points at its ``<``.
 _UNFINISHED = expat.errors.codes[expat.errors.XML_ERROR_UNCLOSED_TOKEN]
+# The text ends inside a CDATA section. Expat points at the end of the text.
+_UNCLOSED_CDATA = expat.errors.codes[expat.errors.XML_ERROR_UNCLOSED_CDATA_SECTION]
 _ERROR_CODES = {
     expat.errors.codes[expat.errors.XML_ERROR_TAG_MISMATCH]: "xml_mismatched_tag",
     expat.errors.codes[expat.errors.XML_ERROR_DUPLICATE_ATTRIBUTE]: (
@@ -223,7 +225,7 @@ def _parse(data: bytes) -> list[tuple[int, int]]:
     try:
         parser.Parse(data, True)
     except expat.ExpatError as exc:
-        raise _expat_error(exc, parser.ErrorByteIndex, data, opened) from None
+        raise _expat_error(exc, parser.ErrorByteIndex, data, opened, events) from None
     return events
 
 
@@ -235,7 +237,11 @@ def _preserves_space(attributes: list[str]) -> bool:
 
 
 def _expat_error(
-    exc: expat.ExpatError, index: int, data: bytes, opened: list[int]
+    exc: expat.ExpatError,
+    index: int,
+    data: bytes,
+    opened: list[int],
+    events: list[tuple[int, int]],
 ) -> XMLSyntaxError:
     code = exc.code
     if code == _NO_ELEMENTS:
@@ -244,7 +250,11 @@ def _expat_error(
             return _located("xml_unclosed", data, where, _name_at(data, where + 1))
         return _located("xml_no_root", data, max(index, 0))
     if code == _UNFINISHED:
-        return _located("xml_unfinished_tag", data, max(index, 0))
+        return _located(_unfinished_code(data, index), data, max(index, 0))
+    if code == _UNCLOSED_CDATA and events and events[-1][0] == _CDATA_START:
+        # Expat points at the end of the text. The section starts at its
+        # ``<![CDATA[``, the last event, since nothing closed it.
+        return _located("xml_unclosed_cdata", data, events[-1][1])
     if code in _BAD_TOKEN_ERRORS:
         return _located("xml_bad_token", data, _stray_at(data, max(index, 0)))
     kind = _ERROR_CODES.get(code, "xml_other")
@@ -266,6 +276,19 @@ def _expat_error(
     elif kind == "xml_unbound_prefix":
         token = _unbound_prefix(data, index, opened)
     return _located(kind, data, index, token, found)
+
+
+def _unfinished_code(data: bytes, index: int) -> str:
+    """What the text ends inside, for the construct whose ``<`` is at ``index``.
+
+    A comment or PI that never ends is not a tag, so it gets its own code.
+    Anything else that opens with ``<`` and never ends is a tag.
+    """
+    if data.startswith(b"<!--", index):
+        return "xml_unfinished_comment"
+    if data.startswith(b"<?", index):
+        return "xml_unfinished_pi"
+    return "xml_unfinished_tag"
 
 
 def _stray_at(data: bytes, index: int) -> int:

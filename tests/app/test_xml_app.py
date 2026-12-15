@@ -372,6 +372,24 @@ def test_an_xml_error_shows_in_the_gutter_and_problems(qtbot) -> None:
     [
         # The text ends inside a tag: its line, and the column of its <.
         ('<r>\n  <item id="1', 2, "Line 2, Col 3", "The tag on line 2 isn't finished."),
+        (
+            "<r>\n  <![CDATA[x",
+            2,
+            "Line 2, Col 3",
+            "The CDATA section on line 2 isn't finished.",
+        ),
+        (
+            "<r>\n  <!-- hi\n</r>",
+            2,
+            "Line 2, Col 3",
+            "The comment on line 2 isn't finished.",
+        ),
+        (
+            "<r>\n  <?pi x",
+            2,
+            "Line 2, Col 3",
+            "The processing instruction on line 2 isn't finished.",
+        ),
         # Found only at the end of the text: the line alone (#131).
         ("<!-- c -->\n", 2, "Line 2", "There's no root element."),
     ],
@@ -448,6 +466,18 @@ _SENTENCES_WITHOUT_A_LINE = frozenset(
         ),
         (Problem("xml_unclosed", 2, "b"), "<b> opened on line 2 is never closed."),
         (Problem("xml_unfinished_tag", 3), "The tag on line 3 isn't finished."),
+        (
+            Problem("xml_unclosed_cdata", 3),
+            "The CDATA section on line 3 isn't finished.",
+        ),
+        (
+            Problem("xml_unfinished_comment", 3),
+            "The comment on line 3 isn't finished.",
+        ),
+        (
+            Problem("xml_unfinished_pi", 3),
+            "The processing instruction on line 3 isn't finished.",
+        ),
         (
             Problem("xml_entity_declared", 1),
             "Galley doesn't load DTD entities. Remove the <!ENTITY> on line 1.",
