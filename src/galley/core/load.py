@@ -117,12 +117,11 @@ def detect_format(path: Path, text: str) -> str | None:
 
 def _newline_style(text: str) -> str:
     """The first line ending in ``text``, or LF when it has none."""
-    for index, char in enumerate(text):
-        if char == "\n":
-            return "\n"
-        if char == "\r":
-            return "\r\n" if text.startswith("\n", index + 1) else "\r"
-    return "\n"
+    lf = text.find("\n")
+    cr = text.find("\r", 0, len(text) if lf < 0 else lf)
+    if cr < 0:
+        return "\n"
+    return "\r\n" if text.startswith("\n", cr + 1) else "\r"
 
 
 def _os_error_kind(exc: OSError) -> LoadErrorKind:
