@@ -200,7 +200,16 @@ def test_validate_checks_without_output() -> None:
         ('<?xml version="1.0"?>\n<!-- only -->\n', "xml_no_root", 3, 0, ""),
         ("<!-- c -->\n", "xml_no_root", 2, 0, ""),
         ("\n  ", "xml_no_root", 2, 0, ""),
-        ("<r>\n  <![CDATA[ open\n</r>", "xml_other", 3, 0, ""),
+        # The text ends inside a CDATA section, comment, or PI: the line and
+        # column where it starts (#142).
+        ("<r>\n  <![CDATA[ open\n</r>", "xml_unclosed_cdata", 2, 3, ""),
+        ("<r><![CDATA[x", "xml_unclosed_cdata", 1, 4, ""),
+        ("<!-- hi", "xml_unfinished_comment", 1, 1, ""),
+        ("<r>\n  <!-- hi\n", "xml_unfinished_comment", 2, 3, ""),
+        ("<?pi x", "xml_unfinished_pi", 1, 1, ""),
+        ("<r/>\n<?pi x", "xml_unfinished_pi", 2, 1, ""),
+        ("<r><?", "xml_unfinished_pi", 1, 4, ""),
+        ("<a", "xml_unfinished_tag", 1, 1, ""),
     ],
 )
 def test_error_codes_with_their_lines(
@@ -586,3 +595,59 @@ def test_format_and_validate_one_megabyte_of_xml(perf_budget) -> None:
     perf_budget.within(
         0.5, format_and_validate, fixture="~1 MB generated catalog XML, 7k items"
     )
+
+
+@pytest.mark.parametrize(
+    ("construct", "code"),
+    [
+        ("<![CDATA[x", "xml_unclosed_cdata"),
+        ("<!-- hi", "xml_unfinished_comment"),
+        ("<?pi x", "xml_unfinished_pi"),
+        ('<a href="x', "xml_unfinished_tag"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("before", "line", "column"),
+    [
+        ("<r>", 1, 4),
+        ("<r>\n  ", 2, 3),
+        ("<r>\r\n  ", 2, 3),
+        ("<r>\r  ", 2, 3),
+        ("\ufeff<r>", 1, 4),
+        ("<r>\u00e9\u65e5\U0001f600", 1, 7),
+        ("<r>\n\u65e5\u00e9 ", 2, 4),
+    ],
+)
+def test_end_of_text_constructs_name_where_they_start(
+    construct: str, code: str, before: str, line: int, column: int
+) -> None:
+    with pytest.raises(XMLSyntaxError) as caught:
+        format_xml(before + construct)
+    error = caught.value
+    assert (error.code, error.lineno, error.colno) == (code, line, column)
+
+
+@pytest.mark.parametrize(
+    ("construct", "code", "later"),
+    [
+        ("<![CDATA[x", "xml_unclosed_cdata", "y\nz</r>"),
+        ("<!-- hi", "xml_unfinished_comment", "\n<b/>\n</r>"),
+        ("<?pi x", "xml_unfinished_pi", "\n<b/>\n</r>"),
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_unclosed_constructs_in_the_middle_name_their_start(
+    construct: str, code: str, later: str, newline: str
+) -> None:
+    text = f"<r>{newline}<a/>{newline}{construct}{later.replace(chr(10), newline)}"
+    with pytest.raises(XMLSyntaxError) as caught:
+        format_xml(text)
+    error = caught.value
+    assert (error.code, error.lineno, error.colno) == (code, 3, 1)
+
+
+def test_an_unclosed_cdata_after_a_closed_one_names_the_second() -> None:
+    with pytest.raises(XMLSyntaxError) as caught:
+        format_xml("<r><![CDATA[a]]>\n<![CDATA[b</r>")
+    error = caught.value
+    assert (error.code, error.lineno, error.colno) == ("xml_unclosed_cdata", 2, 1)
