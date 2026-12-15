@@ -1865,6 +1865,29 @@ class MainWindow(QMainWindow):
         save_problems_preferences(self._problems_state, width)
 
     def _order_focus(self) -> None:
+        """Set the Tab order from the spec's section 6.
+
+        Toolbar, Input tab strip, Input editor, Input footer, splitter rail,
+        Output tab strip, Output editor, Output footer, status bar actions.
+        Problems, when open, sits after the toolbar, where it is on screen.
+        The toolbar keeps its own order and ends at Format. Compare sets its
+        own order (section 6 does not cover it).
+        """
+        if self._compare_on():
+            self._order_problems_to_editors()
+            return
+        chain: list[QWidget] = [
+            self._format_button,
+            *self._tab_stops_in(self._problems_pane),
+            *self._pane_stops(self._input_pane),
+            self._splitter.handle(1).reset_button,
+            *self._pane_stops(self._output_pane),
+            *self._status.tab_stops(),
+        ]
+        for before, after in zip(chain, chain[1:], strict=False):
+            QWidget.setTabOrder(before, after)
+
+    def _order_problems_to_editors(self) -> None:
         """Move from the Problems list to Input, then Output."""
         problems = self._problems_pane.list_widget()
         minimize = self._problems_pane.minimize_button()
@@ -1873,6 +1896,32 @@ class MainWindow(QMainWindow):
         QWidget.setTabOrder(close, problems)
         QWidget.setTabOrder(problems, self._input_pane.editor)
         QWidget.setTabOrder(self._input_pane.editor, self._output_pane.editor)
+
+    def _tab_stops_in(self, container: QWidget) -> list[QWidget]:
+        """Tab stops under ``container``, in the order they were built."""
+        return [
+            widget
+            for widget in container.findChildren(QWidget)
+            if widget.focusPolicy() & Qt.FocusPolicy.TabFocus
+            and widget.window() is self
+        ]
+
+    def _pane_stops(self, pane: PaneWidget) -> list[QWidget]:
+        """Tab strip, find bar, editor, empty-state buttons, then footer."""
+        empty = (pane.paste_button, pane.open_button)
+        footer = (
+            pane.footer_paste_button,
+            pane.clear_button,
+            pane.options_button,
+            pane.copy_button,
+        )
+        return [
+            pane.format_combo,
+            *pane.find_bar.tab_stops(),
+            pane.editor,
+            *(button for button in empty if button is not None),
+            *(button for button in footer if button is not None),
+        ]
 
     def _success_status(self) -> str:
         source = self._format_source.casefold()

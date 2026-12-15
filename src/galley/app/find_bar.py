@@ -446,7 +446,7 @@ class FindBar(QWidget):
             layout.addWidget(self._replace_row)
         layout.addLayout(self._second_row)
 
-        order = [
+        order = self._tab_order = [
             self.field,
             self.regex_button,
             self.whole_word_button,
@@ -465,6 +465,10 @@ class FindBar(QWidget):
         self._sync_replace_buttons()
 
     # Public API ---------------------------------------------------------
+
+    def tab_stops(self) -> list[QWidget]:
+        """The bar's controls in Tab order, for the window to place as a group."""
+        return list(self._tab_order)
 
     def is_open(self) -> bool:
         return self._open
