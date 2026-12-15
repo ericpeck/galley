@@ -5,14 +5,19 @@ import sys
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from galley.core.load import (
     MAX_OPEN_BYTES,
     LoadError,
     LoadErrorKind,
+    _newline_style,
     detect_format,
     read_document,
 )
+
+NEWLINE_SCAN_BUDGET_S = 0.005
 
 
 def test_reads_utf8(tmp_path: Path) -> None:
@@ -194,3 +199,62 @@ def test_read_errors_are_split_by_kind(
 )
 def test_detect_format(name: str, text: str, expected: str | None) -> None:
     assert detect_format(Path(name), text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", "\n"),
+        ("a: 1", "\n"),
+        ("a\nb", "\n"),
+        ("a\r\nb", "\r\n"),
+        ("a\rb", "\r"),
+        ("a\r", "\r"),
+        ("\r", "\r"),
+        ("\r\n", "\r\n"),
+        ("\n\r\n", "\n"),
+        ("\r\n\n", "\r\n"),
+        ("\ra\n", "\r"),
+        ("a\n\r", "\n"),
+        ("\r\r\n", "\r"),
+        # Only CR and LF end a line here; other break characters do not.
+        ("a\x0bb\x0cc\x85d\u2028e\u2029f", "\n"),
+        ("a\x0b\rb", "\r"),
+    ],
+)
+def test_newline_style_is_the_first_line_ending(text: str, expected: str) -> None:
+    assert _newline_style(text) == expected
+
+
+def _walked_newline_style(text: str) -> str:
+    """The original character-by-character logic, kept as the reference."""
+    for index, char in enumerate(text):
+        if char == "\n":
+            return "\n"
+        if char == "\r":
+            return "\r\n" if text.startswith("\n", index + 1) else "\r"
+    return "\n"
+
+
+@given(
+    st.text(
+        alphabet=st.sampled_from(
+            ["\r", "\n", "a", "b", " ", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"]
+        ),
+        max_size=40,
+    )
+)
+def test_newline_style_matches_the_walked_reference(text: str) -> None:
+    assert _newline_style(text) == _walked_newline_style(text)
+
+
+@pytest.mark.perf
+def test_the_newline_scan_of_a_50_mb_one_line_text_is_within_budget(
+    perf_budget,
+) -> None:
+    text = "a" * 50_000_000
+    perf_budget.within(
+        NEWLINE_SCAN_BUDGET_S,
+        lambda: _newline_style(text),
+        fixture="50 MB on one line, no line ending",
+    )
