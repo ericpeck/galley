@@ -197,7 +197,7 @@ def test_a_yaml_row_names_its_column_and_the_jump_goes_there(qtbot) -> None:
     assert _editor(window).cursor_place() == (2, 8)
 
 
-def test_a_moved_yaml_row_names_only_its_line_and_jumps_to_its_start(qtbot) -> None:
+def test_a_moved_yaml_row_names_only_its_line_and_jumps_to_its_end(qtbot) -> None:
     # "expected ',' or ']'" stops on line 4; the row moves back to line 2,
     # where the parser's column means nothing, so it names the line alone.
     window = _show(qtbot)
@@ -212,7 +212,7 @@ def test_a_moved_yaml_row_names_only_its_line_and_jumps_to_its_start(qtbot) -> N
     assert "Error · Line 2" in labels
     assert not any("Col" in label for label in labels)
     qtbot.mouseClick(row, Qt.MouseButton.LeftButton)
-    assert _editor(window).cursor_place() == (2, 1)
+    assert _editor(window).cursor_place() == (2, len("list: [a, b") + 1)
 
 
 class _Events(list):

@@ -1673,8 +1673,9 @@ class MainWindow(QMainWindow):
         shown = self._problems_pane.shown()
         if not shown:
             return
-        here = self._input_pane.editor.cursor_place()
-        places = [(row.lineno, max(row.colno, 1)) for row in shown]
+        editor = self._input_pane.editor
+        here = editor.cursor_place()
+        places = [editor.landing_place(row.lineno, row.colno) for row in shown]
         if forward:
             later = [index for index, place in enumerate(places) if place > here]
             index = later[0] if later else 0
